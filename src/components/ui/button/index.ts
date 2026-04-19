@@ -11,9 +11,9 @@ export const buttonVariants = cva(
         default:
           "border-transparent bg-primary text-primary-foreground hover:bg-[var(--ma-accent-hover)]",
         destructive:
-          "border-[rgba(224,82,82,0.25)] bg-[rgba(224,82,82,0.16)] text-[#ffb2b2] hover:bg-[rgba(224,82,82,0.24)] focus-visible:ring-[rgba(224,82,82,0.2)]",
+          "border-[color:var(--button-danger-border)] bg-[color:var(--button-danger-bg)] text-[color:var(--button-danger-text)] hover:bg-[color:var(--button-danger-bg-hover)] focus-visible:ring-[color:var(--destructive-ring)]",
         outline:
-          "border-border bg-[rgba(255,255,255,0.02)] text-foreground hover:bg-bg-hover",
+          "border-border bg-transparent text-foreground hover:bg-bg-hover",
         secondary:
           "border-transparent bg-bg-secondary text-foreground hover:bg-bg-hover",
         ghost:

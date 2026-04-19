@@ -13,20 +13,12 @@
         <div>
           <p class="text-[11px] uppercase tracking-[0.18em] text-text-dim">Settings</p>
           <h2 class="mt-1 heading-serif-display text-text">应用设置</h2>
-          <p class="mt-2 max-w-[720px] text-[13px] leading-6 text-text-muted">
-            外观、模型、供应商和角色都放在这里。设置页按职责拆开，默认运行直接收进模型页，避免把模型能力和入口配置拆成两套心智模型。
-          </p>
         </div>
       </div>
     </header>
 
     <div class="settings-layout">
       <aside class="settings-sidebar">
-        <div class="settings-sidebar-header">
-          <p class="text-[10px] uppercase tracking-[0.18em] text-text-dim">Sections</p>
-          <p class="mt-1 text-[12px] leading-5 text-text-muted">把全局外观、模型能力、供应商接入和角色设置集中在一个固定位置。</p>
-        </div>
-
         <nav class="space-y-2">
           <button
             v-for="section in sectionOptions"
@@ -37,15 +29,12 @@
             @click="activeSection = section.value"
           >
             <Icon :icon="section.icon" class="h-4 w-4 shrink-0" />
-            <span class="min-w-0 flex-1 text-left">
-              <span class="block truncate text-[13px] font-medium text-text">{{ section.label }}</span>
-              <span class="mt-0.5 block truncate text-[11px] text-text-dim">{{ section.description }}</span>
-            </span>
+            <span class="block min-w-0 flex-1 truncate text-left text-[13px] font-medium text-text">{{ section.label }}</span>
           </button>
         </nav>
       </aside>
 
-      <div class="min-h-0 overflow-y-auto">
+      <div class="min-h-0 h-full overflow-hidden">
         <AppearanceSettingsSection
           v-if="activeSection === 'appearance'"
           :theme="theme"
@@ -75,8 +64,6 @@
           :server-tool-definitions="serverToolDefinitions"
           :server-tool-format-options="serverToolFormatOptions"
           :is-server-tool-enabled="isServerToolEnabled"
-          :vendor-display-label="vendorDisplayLabel"
-          :format-capabilities-summary="formatCapabilitiesSummary"
           @save-default-model="submitDefaultModel"
           @start-create-provider-model="startCreateProviderModel"
           @start-edit="hydrateProviderContext"
@@ -123,7 +110,6 @@
           :api-key-placeholder="apiKeyPlaceholder"
           :probe-model-placeholder="probeModelPlaceholder"
           :probe-model-select-placeholder="probeModelSelectPlaceholder"
-          :vendor-preset-label="vendorPresetLabel"
           @start-create="startCreate"
           @start-edit="startEdit"
           @delete-provider="emit('deleteProvider', $event)"
@@ -155,8 +141,6 @@
           :resolved-agent-name="resolvedAgentName"
           :agent-provider-options="agentProviderOptions"
           :agent-model-options="agentModelOptions"
-          :format-agent-binding="formatAgentBinding"
-          :format-agent-source="formatAgentSource"
           @start-create-agent="startCreateAgent"
           @start-edit-agent="startEditAgent"
           @restore-march-prompt="emit('restoreMarchPrompt')"
@@ -197,8 +181,6 @@ import type { ThemeMode } from '@/composables/useAppearanceSettings';
 import { useSettingsAgentForm } from '@/composables/settings/useSettingsAgentForm';
 import { useSettingsModelForm } from '@/composables/settings/useSettingsModelForm';
 import { useSettingsProviderForm } from '@/composables/settings/useSettingsProviderForm';
-import { vendorPresetLabel } from '@/composables/settings/settingsShared';
-import { vendorDisplayLabel } from '@/composables/taskModelSelectorShared';
 import type { BackendMemoryDetailView, ProviderSettingsView } from '@/data/mock';
 import AgentSettingsSection from '@/components/settings/AgentSettingsSection.vue';
 import AppearanceSettingsSection from '@/components/settings/AppearanceSettingsSection.vue';
@@ -266,36 +248,11 @@ const emit = defineEmits<{
 const activeSection = ref<'appearance' | 'models' | 'providers' | 'agents' | 'memory'>('appearance');
 
 const sectionOptions = [
-  {
-    value: 'appearance' as const,
-    label: '外观',
-    description: '主题与整体观感',
-    icon: sunIcon,
-  },
-  {
-    value: 'models' as const,
-    label: '模型',
-    description: '模型能力与确认',
-    icon: serverIcon,
-  },
-  {
-    value: 'providers' as const,
-    label: '供应商',
-    description: '凭据、端点与协议',
-    icon: serverIcon,
-  },
-  {
-    value: 'agents' as const,
-    label: '角色',
-    description: 'March 与自定义 agent',
-    icon: serverIcon,
-  },
-  {
-    value: 'memory' as const,
-    label: '记忆',
-    description: '长期知识与偏好管理',
-    icon: serverIcon,
-  },
+  { value: 'appearance' as const, label: '外观', icon: sunIcon },
+  { value: 'models' as const, label: '模型', icon: serverIcon },
+  { value: 'providers' as const, label: '供应商', icon: serverIcon },
+  { value: 'agents' as const, label: '角色', icon: serverIcon },
+  { value: 'memory' as const, label: '记忆', icon: serverIcon },
 ];
 
 const themeOptions = [
@@ -381,7 +338,6 @@ const {
   setServerToolFormat,
   onServerToolToggle,
   submitProviderModel,
-  formatCapabilitiesSummary,
 } = useSettingsModelForm({
   settings: settingsRef,
   probeModels: probeModelsRef,
@@ -409,8 +365,6 @@ const {
   startEditAgent: openAgentEditor,
   resetAgentForm,
   submitAgent,
-  formatAgentBinding,
-  formatAgentSource,
 } = useSettingsAgentForm({
   settings: settingsRef,
   onSaveAgent: (input) => emit('saveAgent', input),

@@ -1,5 +1,5 @@
 <template>
-  <div :class="showEditor ? 'settings-grid' : 'space-y-5'">
+  <div class="h-full min-h-0" :class="showEditor ? 'settings-grid' : 'space-y-5 overflow-y-auto'">
     <section class="settings-panel">
       <div class="settings-panel-header">
         <div>
@@ -13,27 +13,29 @@
         <article
           v-for="provider in settings.providers"
           :key="provider.id"
-          class="settings-provider-card"
+          class="settings-provider-card settings-provider-card-interactive"
           :class="provider.id === activeEditorId ? 'settings-provider-card-active' : ''"
+          role="button"
+          tabindex="0"
+          @click="emit('startEdit', provider)"
+          @keydown.enter.prevent="emit('startEdit', provider)"
+          @keydown.space.prevent="emit('startEdit', provider)"
         >
-          <div class="flex items-start justify-between gap-3">
-            <div class="min-w-0">
-              <div class="flex items-center gap-2">
-                <h4 class="truncate text-[14px] font-medium text-text">{{ provider.name }}</h4>
-                <span class="rounded-full bg-bg-hover px-2 py-0.5 text-[10px] uppercase tracking-[0.12em] text-text-dim">
-                  {{ provider.models.length ? `${provider.models.length} 个模型` : '未接入模型' }}
-                </span>
-              </div>
-              <p class="mt-1 text-[11px] uppercase tracking-[0.12em] text-text-dim">{{ vendorPresetLabel(vendorTokenFromView(provider.protocol, provider.vendorPresetId)) }}</p>
-              <p v-if="provider.baseUrl" class="mt-1 truncate font-mono text-[11px] text-text-dim">{{ provider.baseUrl }}</p>
-              <p class="mt-2 text-[12px] text-text-muted">Key: {{ provider.apiKeyHint }}</p>
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex min-w-0 items-center gap-2">
+              <h4 class="truncate text-[14px] font-medium text-text">{{ provider.name }}</h4>
+              <span class="rounded-full bg-bg-hover px-2 py-0.5 text-[10px] uppercase tracking-[0.12em] text-text-dim">
+                {{ provider.models.length ? `${provider.models.length} 个模型` : '未接入模型' }}
+              </span>
             </div>
-            <div class="flex shrink-0 items-center gap-1">
-              <Button variant="ghost" size="sm" @click="emit('startEdit', provider)">编辑供应商</Button>
-              <Button variant="ghost" size="sm" class="text-[color:var(--destructive-text)] hover:text-[color:var(--destructive-text)]" @click="emit('deleteProvider', provider.id)">
-                删除
-              </Button>
-            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              class="shrink-0 text-[color:var(--destructive-text)] hover:text-[color:var(--destructive-text)]"
+              @click.stop="emit('deleteProvider', provider.id)"
+            >
+              删除
+            </Button>
           </div>
         </article>
       </div>
@@ -43,6 +45,7 @@
       </div>
     </section>
 
+    <Transition name="settings-editor">
     <section v-if="showEditor" class="settings-panel">
       <div class="settings-panel-header">
         <div>
@@ -169,6 +172,7 @@
         </p>
       </form>
     </section>
+    </Transition>
   </div>
 </template>
 
@@ -182,7 +186,6 @@ import { Input } from '@/components/ui/input';
 import SettingsCombobox from '@/components/SettingsCombobox.vue';
 import SettingsSelect from '@/components/SettingsSelect.vue';
 import type { ProviderSettingsView } from '@/data/mock';
-import { vendorTokenFromView } from '@/composables/settings/settingsShared';
 
 const props = defineProps<{
   settings: ProviderSettingsView | null;
@@ -208,7 +211,6 @@ const props = defineProps<{
   apiKeyPlaceholder: string;
   probeModelPlaceholder: string;
   probeModelSelectPlaceholder: string;
-  vendorPresetLabel: (token: string) => string;
 }>();
 
 const emit = defineEmits<{

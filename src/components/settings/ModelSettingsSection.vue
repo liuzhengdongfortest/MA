@@ -1,10 +1,9 @@
 <template>
-  <div :class="showEditor ? 'settings-grid' : 'space-y-5'">
+  <div class="h-full min-h-0" :class="showEditor ? 'settings-grid' : 'space-y-5 overflow-y-auto'">
     <section class="settings-panel">
       <div class="settings-panel-header">
         <div>
           <h3 class="settings-section-title">已有模型</h3>
-          <p class="settings-section-copy">左侧只展示已经接入的运行模型。新建或编辑时，右侧再展开模型能力面板。</p>
         </div>
         <Button v-if="providerOptions.length" variant="outline" size="sm" type="button" @click="emit('startCreateProviderModel')">
           新建模型
@@ -15,24 +14,23 @@
         <article
           v-for="model in allModels"
           :key="model.id"
-          class="settings-provider-card"
+          class="settings-provider-card settings-provider-card-interactive"
           :class="activeProviderModelId === model.id ? 'settings-provider-card-active' : ''"
+          role="button"
+          tabindex="0"
+          @click="startEditModel(model)"
+          @keydown.enter.prevent="startEditModel(model)"
+          @keydown.space.prevent="startEditModel(model)"
         >
-          <div class="flex items-start justify-between gap-3">
-            <div class="min-w-0">
-              <div class="flex items-center gap-2">
-                <h4 class="truncate text-[14px] font-medium text-text">{{ model.displayName || model.modelId }}</h4>
-                <span
-                  v-if="model.id === settings?.defaultModelConfigId"
-                  class="settings-default-badge"
-                >
-                  默认
-                </span>
-              </div>
-              <p class="mt-1 text-[11px] uppercase tracking-[0.12em] text-text-dim">
-                {{ model.providerName }} · {{ vendorDisplayLabel(model.protocol, model.vendorPresetId) }}
-              </p>
-              <p class="mt-2 text-[12px] text-text-muted">{{ formatCapabilitiesSummary(model.capabilities) }}</p>
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex min-w-0 items-center gap-2">
+              <h4 class="truncate text-[14px] font-medium text-text">{{ model.displayName || model.modelId }}</h4>
+              <span
+                v-if="model.id === settings?.defaultModelConfigId"
+                class="settings-default-badge"
+              >
+                默认
+              </span>
             </div>
             <div class="flex shrink-0 items-center gap-1">
               <Button
@@ -42,12 +40,11 @@
                 type="button"
                 title="设为默认模型"
                 aria-label="设为默认模型"
-                @click="emit('saveDefaultModel', model.id)"
+                @click.stop="emit('saveDefaultModel', model.id)"
               >
                 <Icon :icon="starIcon" class="h-4 w-4" />
               </Button>
-              <Button variant="ghost" size="sm" type="button" @click="startEditModel(model)">编辑能力</Button>
-              <Button variant="ghost" size="sm" type="button" class="text-[color:var(--destructive-text)] hover:text-[color:var(--destructive-text)]" @click="emit('deleteProviderModel', model.id)">
+              <Button variant="ghost" size="sm" type="button" class="text-[color:var(--destructive-text)] hover:text-[color:var(--destructive-text)]" @click.stop="emit('deleteProviderModel', model.id)">
                 删除
               </Button>
             </div>
@@ -60,6 +57,7 @@
       </div>
     </section>
 
+    <Transition name="settings-editor">
     <section v-if="showEditor" class="settings-panel">
       <div class="settings-panel-header">
         <div>
@@ -187,6 +185,7 @@
         </div>
       </form>
     </section>
+    </Transition>
   </div>
 </template>
 
@@ -228,8 +227,6 @@ const props = defineProps<{
   serverToolDefinitions: ReadonlyArray<{ capability: string; label: string; formats: readonly string[] }>;
   serverToolFormatOptions: (capability: string) => Array<{ value: string; label: string }>;
   isServerToolEnabled: (capability: string) => boolean;
-  vendorDisplayLabel: (protocol: string, vendorPresetId: string | null | undefined) => string;
-  formatCapabilitiesSummary: (capabilities: ProviderSettingsView['providers'][number]['models'][number]['capabilities']) => string;
 }>();
 
 const emit = defineEmits<{

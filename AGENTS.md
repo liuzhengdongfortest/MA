@@ -1,23 +1,5 @@
 # March — 项目规则
 
-## 知识沉淀
-
-**`easysdd/learnings/` 是项目的经验知识库。** 在分析问题、设计方案前，先检索是否有相关历史记录：
-
-```bash
-# 按关键词搜索
-python easysdd/tools/search-yaml.py --dir easysdd/learnings --query "{关键词}"
-
-# 按组件过滤
-python easysdd/tools/search-yaml.py --dir easysdd/learnings --filter component~={模块名}
-
-# 列出所有高严重度坑点
-python easysdd/tools/search-yaml.py --dir easysdd/learnings --filter track=pitfall --filter severity=high
-```
-
-- `easysdd-issue-analyze` 根因分析前：搜 `track=pitfall`，看有无相同问题的历史记录
-- `easysdd-feature-design` 方案设计前：搜相关组件的 pitfall 和 knowledge，避免重踩
-
 ## 架构中心
 
 **`easysdd/architecture/DESIGN.md` 是整个项目的架构权威文档。**
@@ -33,6 +15,25 @@ python easysdd/tools/search-yaml.py --dir easysdd/learnings --filter track=pitfa
 ## UI 约定
 
 - 按钮类功能在不影响可理解性的前提下，优先使用 Icon 实现，避免用文字按钮破坏界面密度与整体观感
+
+### UI 克制原则
+
+**界面默认要克制，不要往用户脸上堆说明文字。** 具体落到几件事：
+
+- 页面 / 区块的标题下面**不要默认配一段解释性小字**（"这里放的是……"、"xx 用来管理……"）。标题自己够说明白就不写；一定要说明的，优先用空状态文案、tooltip、或文档承接，不要塞在永久可见位置
+- 已有配置项只渲染"能让用户认出这一项是谁"的最少信息，不要把协议 / URL / Key / 附加元数据全部铺在列表上。详情留给编辑态
+- 列表项的右侧操作区优先用"整行 hover + 点击进入编辑"代替显式"编辑"按钮；只保留破坏性或次级动作（删除、复制等）
+- 新增一个永久可见的文字块、badge、hint 前先问：没有它用户会不会真的用不明白？如果不会，就不加
+- 同一页面里不要出现两段语义高度重叠的描述（比如面包屑级标题旁 + 侧栏顶部各写一句介绍）
+
+### 视觉 Token 三层体系
+
+样式走 **primitive → semantic → component** 三层 token，详见 [easysdd/architecture/design-system.md](easysdd/architecture/design-system.md)。写样式前先对照此文档，硬性规则：
+
+1. 组件 / utility class 里**不准写** hex、rgb、rgba、`#xxx` 颜色字面量，也不准裸写除 `0` 以外的 px 间距
+2. 消费端（Vue 组件、Tailwind class、`@utility`）只能引用 **semantic** 或 **component** 层 token，不能直接用 primitive（`--color-gray-*`、`--color-error` 这类原子色）
+3. 主题切换只重写 semantic 层；看到硬编码深色/浅色值（如 `rgba(20,20,19,0.94)`、`border-white/8`）就是 bug，要改成 semantic token
+4. component 层 token 只在"semantic 组合不出来"时才新增，不要随手造
 
 ## 代码质量
 

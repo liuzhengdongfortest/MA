@@ -35,7 +35,7 @@
             />
           </div>
         </div>
-        <DialogFooter class="border-t border-white/8 px-5 py-4 sm:justify-end">
+        <DialogFooter class="border-t border-[color:var(--border-subtle)] px-5 py-4 sm:justify-end">
           <Button type="button" variant="outline" :disabled="busy" @click="emit('cancel')">取消</Button>
           <Button type="submit" :disabled="busy">{{ mode === 'edit' ? '保存修改' : '添加 Note' }}</Button>
         </DialogFooter>

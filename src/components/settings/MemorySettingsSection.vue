@@ -1,5 +1,5 @@
 <template>
-  <div class="space-y-5">
+  <div class="h-full min-h-0 space-y-5 overflow-y-auto">
     <section class="settings-panel">
       <div class="settings-panel-header">
         <div class="min-w-0">

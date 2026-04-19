@@ -108,7 +108,6 @@
           :cancelling="isActiveTaskCancelling"
           @send="sendMessage"
           @cancel-turn="cancelCurrentTurn"
-          @set-model="setTaskModel"
           @set-model-settings="setTaskModelSettings"
           @set-working-directory="setTaskWorkingDirectory"
         />

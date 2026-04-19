@@ -14,7 +14,7 @@
           {{ body }}
         </p>
       </div>
-      <AlertDialogFooter class="border-t border-white/8 px-5 py-4 sm:justify-end">
+      <AlertDialogFooter class="border-t border-[color:var(--border-subtle)] px-5 py-4 sm:justify-end">
         <AlertDialogCancel :disabled="busy">取消</AlertDialogCancel>
         <AlertDialogAction
           class="!border-[color:var(--color-error)] !bg-[color:var(--color-error)] !text-[var(--destructive-foreground)] hover:!border-[color:var(--destructive-hover-bg)] hover:!bg-[color:var(--destructive-hover-bg)] focus-visible:!ring-[color:var(--destructive-ring)]"

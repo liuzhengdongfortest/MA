@@ -21,8 +21,7 @@
 
   /* ───────────────────────────── Dialog glass ───────────────────────────── */
   --dialog-gradient:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.015)),
-    rgba(20, 20, 19, 0.94);
+    linear-gradient(180deg, var(--bg-elevated-strong), var(--bg-elevated));
   --dialog-shadow-inline: var(--shadow-dialog);
 
   /* ───────────────────────────── Destructive palette ───────────────────────────── */

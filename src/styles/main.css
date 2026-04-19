@@ -364,11 +364,6 @@ body.sidebar-resizing {
   box-shadow: var(--ma-panel-shadow);
 }
 
-@utility settings-sidebar-header {
-  @apply mb-4 border-b pb-4;
-  border-color: var(--ma-line-soft);
-}
-
 @utility settings-nav-item {
   @apply flex w-full items-start gap-3 rounded-2xl px-3 py-3 text-left transition;
   border: 1px solid transparent;
@@ -385,7 +380,7 @@ body.sidebar-resizing {
 }
 
 @utility settings-grid {
-  @apply grid min-h-0 gap-5 lg:grid-cols-[minmax(340px,420px)_minmax(0,1fr)];
+  @apply grid h-full min-h-0 gap-5 lg:grid-cols-[minmax(340px,420px)_minmax(0,1fr)];
 }
 
 @utility settings-panel {
@@ -418,6 +413,30 @@ body.sidebar-resizing {
 @utility settings-provider-card-active {
   border-color: color-mix(in srgb, var(--color-accent) 34%, transparent);
   background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+}
+
+.settings-editor-enter-active,
+.settings-editor-leave-active {
+  transition:
+    opacity 180ms ease,
+    transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.settings-editor-enter-from,
+.settings-editor-leave-to {
+  opacity: 0;
+  transform: translateX(12px);
+}
+
+@utility settings-provider-card-interactive {
+  @apply cursor-pointer outline-none;
+  &:hover {
+    border-color: color-mix(in srgb, var(--color-accent) 24%, var(--ma-line-soft));
+    background: color-mix(in srgb, var(--color-accent) 6%, var(--ma-panel-surface));
+  }
+  &:focus-visible {
+    border-color: color-mix(in srgb, var(--color-accent) 34%, transparent);
+    box-shadow: 0 0 0 3px var(--alpha-accent-12);
+  }
 }
 
 @utility settings-default-badge {
@@ -1019,7 +1038,7 @@ body.sidebar-resizing {
 }
 
 @utility composer-menu-item-model {
-  @apply flex-col gap-1.5;
+  @apply items-center;
 }
 
 @utility composer-menu-item-active {
@@ -1027,20 +1046,7 @@ body.sidebar-resizing {
 }
 
 @utility composer-menu-item-title {
-  @apply w-full text-left text-[13px] font-medium leading-5 text-text;
-}
-
-@utility composer-menu-item-meta-row {
-  @apply flex w-full items-center justify-between gap-3;
-}
-
-@utility composer-menu-item-meta {
-  @apply flex min-w-0 items-center gap-1.5 text-[11px] text-text-dim;
-}
-
-@utility composer-menu-item-model-id {
-  @apply truncate;
-  font-variant-numeric: tabular-nums;
+  @apply min-w-0 flex-1 truncate text-left text-[13px] font-medium leading-5 text-text;
 }
 
 @utility composer-menu-item-provider {

@@ -4,7 +4,6 @@
       <div class="settings-panel-header">
         <div>
           <h3 class="settings-section-title">角色</h3>
-          <p class="settings-section-copy">管理 March 和可复用的自定义角色。它们会出现在聊天里的 `@agent` 召唤链路中。</p>
         </div>
         <Button variant="outline" size="sm" @click="emit('startCreateAgent')">新增角色</Button>
       </div>
@@ -13,30 +12,26 @@
         <article
           v-for="agent in settings.agents"
           :key="agent.name"
-          class="settings-provider-card"
+          class="settings-provider-card settings-provider-card-interactive"
           :class="agent.name === activeAgentName ? 'settings-provider-card-active' : ''"
+          role="button"
+          tabindex="0"
+          @click="emit('startEditAgent', agent)"
+          @keydown.enter.prevent="emit('startEditAgent', agent)"
+          @keydown.space.prevent="emit('startEditAgent', agent)"
         >
-          <div class="flex items-start justify-between gap-3">
-            <div class="min-w-0">
-              <div class="flex items-center gap-2">
-                <span class="h-3 w-3 rounded-full" :style="{ background: agent.avatarColor }"></span>
-                <h4 class="truncate text-[14px] font-medium text-text">{{ agent.displayName }}</h4>
-                <span v-if="agent.isBuiltIn" class="settings-default-badge">March</span>
-              </div>
-              <p class="mt-1 font-mono text-[11px] text-text-dim">@{{ agent.name }}</p>
-              <p class="mt-2 text-[12px] leading-5 text-text-muted">{{ agent.description }}</p>
-              <p class="mt-2 line-clamp-2 text-[11px] leading-5 text-text-dim">{{ agent.systemPrompt }}</p>
-              <p class="mt-2 text-[11px] text-text-dim">
-                {{ formatAgentBinding(agent.providerId, agent.modelId) }} · {{ formatAgentSource(agent.source) }}
-              </p>
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex min-w-0 items-center gap-2">
+              <span class="h-3 w-3 shrink-0 rounded-full" :style="{ background: agent.avatarColor }"></span>
+              <h4 class="truncate text-[14px] font-medium text-text">{{ agent.displayName }}</h4>
+              <span v-if="agent.isBuiltIn" class="settings-default-badge">March</span>
             </div>
             <div class="flex shrink-0 items-center gap-1">
-              <Button variant="ghost" size="sm" @click="emit('startEditAgent', agent)">编辑</Button>
               <Button
                 v-if="agent.isBuiltIn"
                 variant="ghost"
                 size="sm"
-                @click="emit('restoreMarchPrompt')"
+                @click.stop="emit('restoreMarchPrompt')"
               >
                 恢复默认
               </Button>
@@ -45,7 +40,7 @@
                 variant="ghost"
                 size="sm"
                 class="text-[color:var(--destructive-text)] hover:text-[color:var(--destructive-text)]"
-                @click="emit('deleteAgent', agent.name)"
+                @click.stop="emit('deleteAgent', agent.name)"
               >
                 删除
               </Button>
@@ -62,7 +57,6 @@
       <div class="settings-panel-header">
         <div>
           <h3 class="settings-section-title">{{ editingBuiltInMarch ? '编辑 March' : activeAgentName ? '编辑角色' : '新增角色' }}</h3>
-          <p class="settings-section-copy">角色提示词定义它的职责和风格；模型绑定可选，留空时跟随任务默认模型。</p>
         </div>
       </div>
 
@@ -160,8 +154,6 @@ const props = defineProps<{
   resolvedAgentName: string;
   agentProviderOptions: Array<{ value: string; label: string }>;
   agentModelOptions: Array<{ value: string; label: string }>;
-  formatAgentBinding: (providerId?: number | null, modelId?: string | null) => string;
-  formatAgentSource: (source: string) => string;
 }>();
 
 const emit = defineEmits<{

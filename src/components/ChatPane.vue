@@ -141,12 +141,6 @@
               >
                 <Icon :icon="rotateCcwIcon" class="h-3.5 w-3.5" />
               </button>
-              <div ref="modelMenuAnchorRef" class="composer-model-anchor">
-                <button class="composer-model-button" type="button" :disabled="disabled" title="模型选择器" @click="toggleModelMenu">
-                  <span class="truncate">{{ modelButtonLabel }}</span>
-                  <span aria-hidden="true">∨</span>
-                </button>
-              </div>
               <div ref="modelSettingsAnchorRef" class="composer-model-anchor">
                 <button
                   class="composer-action"
@@ -258,27 +252,6 @@
 
     <Teleport to="body">
       <div
-        v-if="modelMenuOpen"
-        ref="modelMenuPanelRef"
-        class="composer-menu-portal composer-menu-model"
-        :style="modelMenuStyle"
-      >
-        <ChatPaneModelMenu
-          :model-items="modelItems"
-          :filtered-model-items="filteredModelItems"
-          :model-search-query="modelSearchQuery"
-          :models-loading="modelsLoading"
-          :models-refreshing="modelsRefreshing"
-          :vendor-display-label="vendorDisplayLabel"
-          :is-model-active="isModelActive"
-          @update:model-search-query="modelSearchQuery = $event"
-          @select-model="selectModel($event.modelConfigId, $event.model)"
-        />
-      </div>
-    </Teleport>
-
-    <Teleport to="body">
-      <div
         v-if="modelSettingsOpen"
         ref="modelSettingsPanelRef"
         class="composer-menu-portal composer-menu-model"
@@ -325,7 +298,6 @@ import folderOpenIcon from '@iconify-icons/lucide/folder-open';
 import rotateCcwIcon from '@iconify-icons/lucide/rotate-ccw';
 import slidersHorizontalIcon from '@iconify-icons/lucide/sliders-horizontal';
 import ChatMessageList from '@/components/ChatMessageList.vue';
-import ChatPaneModelMenu from '@/components/chat/ChatPaneModelMenu.vue';
 import ChatPaneModelSettingsMenu from '@/components/chat/ChatPaneModelSettingsMenu.vue';
 import { useChatComposer } from '@/composables/useChatComposer';
 import { useTaskModelSelector } from '@/composables/useTaskModelSelector';
@@ -364,7 +336,6 @@ const emit = defineEmits<{
     skills: string[];
     images: ComposerImageAttachment[];
   }];
-  setModel: [selection: { modelConfigId: number }];
   setModelSettings: [settings: {
     temperature?: number | null;
     topP?: number | null;
@@ -424,42 +395,27 @@ const {
 });
 
 const {
-  modelMenuAnchorRef,
-  modelMenuPanelRef,
-  modelMenuOpen,
   modelSettingsAnchorRef,
   modelSettingsPanelRef,
   modelSettingsOpen,
-  providerGroups,
-  modelItems,
-  modelSearchQuery,
-  modelsLoading,
-  modelsRefreshing,
-  modelMenuStyle,
   modelSettingsStyle,
   supportsVision,
   effectiveSelectedModel,
-  modelButtonLabel,
   maxOutputTokensPlaceholder,
   isCustomWorkingDirectory,
   workingDirectoryLabel,
   workingDirectoryTooltip,
-  filteredModelItems,
   temperatureDraft,
   topPDraft,
   presencePenaltyDraft,
   frequencyPenaltyDraft,
   maxOutputTokensDraft,
   modelSettingsError,
-  toggleModelMenu,
   toggleModelSettingsMenu,
   pickWorkingDirectory,
   resetWorkingDirectory,
-  selectModel,
-  isModelActive,
   applyModelSettings,
   resetModelSettingsDraft,
-  vendorDisplayLabel,
   closeAllMenus,
 } = useTaskModelSelector({
   taskId: taskIdRef,
@@ -477,7 +433,7 @@ const {
   closeComposerMenus: () => {
     plusMenuOpen.value = false;
   },
-  emitSetModel: (selection) => emit('setModel', selection),
+  emitSetModel: () => {},
   emitSetModelSettings: (settings) => emit('setModelSettings', settings),
   emitSetWorkingDirectory: (path) => emit('setWorkingDirectory', path),
 });
