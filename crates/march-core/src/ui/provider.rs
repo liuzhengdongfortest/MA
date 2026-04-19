@@ -4,7 +4,11 @@ use std::time::Duration;
 use crate::agent::{AgentSession, DEFAULT_CONTEXT_WINDOW_TOKENS};
 use crate::model_capabilities::get_model_capabilities;
 use crate::provider::{OpenAiCompatibleClient, OpenAiCompatibleConfig};
-use crate::settings::{ProviderModelRecord, ProviderType, SettingsStorage};
+use crate::settings::{
+    AuthMethod, Protocol, ProviderModelRecord, ProviderRecord, SettingsStorage,
+    default_capabilities_for, probe_model_for_preset, should_probe_vendor,
+    suggested_models_for_preset,
+};
 use crate::storage::TaskRecord;
 
 use super::util::normalize_ui_optional_string;
@@ -42,10 +46,12 @@ pub(super) fn provider_config_for_session(
         .or(settings.default_model()?)
         .filter(|value| !value.trim().is_empty())
         .ok_or_else(|| anyhow::anyhow!("missing agent model in settings"))?;
+    let (protocol, vendor_preset_id, auth, base_url) = runtime_fields_from_record(&provider)?;
     Ok(OpenAiCompatibleConfig {
-        provider_type: provider.provider_type,
-        base_url: provider.base_url,
-        api_key: provider.api_key,
+        protocol,
+        vendor_preset_id,
+        auth,
+        base_url,
         model: model.clone(),
         server_tools: resolve_server_tools(&settings, provider.id, &model)?,
         temperature: task.model_temperature,
@@ -60,9 +66,10 @@ pub async fn fetch_provider_models_for_task(
     task: Option<&TaskRecord>,
 ) -> Result<UiProviderModelsView> {
     let config = resolve_active_provider_config(task)?;
+    let (legacy_db, vendor_preset_id) = resolve_active_provider_legacy(task)?;
     let current_model = config.model.clone();
-    let suggested_models = suggested_models_for_provider_type(config.provider_type);
-    let provider_cache_key = provider_cache_key(&config.provider_type, config.base_url.as_deref());
+    let suggested_models = suggested_models_for_preset(vendor_preset_id.as_deref());
+    let provider_cache_key = provider_cache_key(&legacy_db, config.base_url.as_deref());
     let client = OpenAiCompatibleClient::new(config);
     let mut available_models = client.list_models().await.unwrap_or_default();
     ensure_model_in_list(&mut available_models, &current_model);
@@ -114,7 +121,8 @@ pub async fn fetch_task_model_selector(
                 model_config_id: model.id,
                 provider_id: provider.id,
                 provider_name: provider.name.clone(),
-                provider_type: provider.provider_type.as_db_value().to_string(),
+                protocol: provider.protocol.as_db_value().to_string(),
+                vendor_preset_id: provider.vendor_preset_id.clone(),
                 display_name: model
                     .display_name
                     .clone()
@@ -143,13 +151,15 @@ pub async fn fetch_provider_models_for_provider(provider_id: i64) -> Result<UiPr
     let provider = settings.load_provider(provider_id)?;
     let persisted_models = settings.list_provider_models_for_provider(provider_id)?;
     let current_model = settings.default_model()?.unwrap_or_default();
-    let suggested_models = suggested_models_for_provider_type(provider.provider_type);
+    let suggested_models = suggested_models_for_preset(provider.vendor_preset_id.as_deref());
     let provider_cache_key =
-        provider_cache_key(&provider.provider_type, provider.base_url.as_deref());
+        provider_cache_key(legacy_db_for_provider(&provider), provider.base_url_override.as_deref());
+    let (protocol, vendor_preset_id, auth, base_url) = runtime_fields_from_record(&provider)?;
     let client = OpenAiCompatibleClient::new(OpenAiCompatibleConfig {
-        provider_type: provider.provider_type,
-        base_url: provider.base_url,
-        api_key: provider.api_key,
+        protocol,
+        vendor_preset_id,
+        auth,
+        base_url,
         model: current_model.clone(),
         server_tools: resolve_server_tools(&settings, provider_id, &current_model)?,
         temperature: None,
@@ -173,12 +183,13 @@ pub async fn fetch_provider_models_for_provider(provider_id: i64) -> Result<UiPr
 pub async fn fetch_probe_models(
     request: UiProbeProviderModelsRequest,
 ) -> Result<UiProviderModelsView> {
-    let provider_type = ProviderType::from_db_value(&request.provider_type)
-        .ok_or_else(|| anyhow::anyhow!("unsupported provider type {}", request.provider_type))?;
+    let protocol = Protocol::from_db_value(&request.protocol)
+        .ok_or_else(|| anyhow::anyhow!("unsupported protocol {}", request.protocol))?;
+    let vendor_preset_id = request.vendor_preset_id.as_deref();
     let settings = SettingsStorage::open()?;
     let api_key = resolve_api_key(&settings, request.id, &request.api_key)?;
-    let base_url = normalize_ui_optional_string(provider_type, request.base_url);
-    let suggested_models = suggested_models_for_provider_type(provider_type);
+    let base_url = normalize_ui_optional_string(protocol, vendor_preset_id, request.base_url);
+    let suggested_models = suggested_models_for_preset(vendor_preset_id);
     let current_model = request
         .probe_model
         .as_deref()
@@ -187,12 +198,18 @@ pub async fn fetch_probe_models(
         .map(ToOwned::to_owned)
         .or_else(|| suggested_models.first().cloned())
         .or(settings.default_model()?)
-        .unwrap_or_else(|| default_probe_model(provider_type).to_string());
-    let provider_cache_key = provider_cache_key(&provider_type, base_url.as_deref());
+        .unwrap_or_else(|| probe_model_for_preset(vendor_preset_id).to_string());
+    let provider_cache_key = provider_cache_key(
+        vendor_preset_id.unwrap_or("openai_compat"),
+        base_url.as_deref(),
+    );
+    let (protocol, vendor_preset_id, auth, base_url) =
+        runtime_fields_from_legacy(protocol, vendor_preset_id, api_key, base_url);
     let client = OpenAiCompatibleClient::new(OpenAiCompatibleConfig {
-        provider_type,
+        protocol,
+        vendor_preset_id,
+        auth,
         base_url,
-        api_key,
         model: current_model.clone(),
         server_tools: Vec::new(),
         temperature: None,
@@ -222,13 +239,16 @@ pub async fn fetch_probe_model_capabilities(
         anyhow::bail!("probe model_id cannot be empty");
     }
 
-    let mut capabilities = resolve_model_capabilities(provider.provider_type, &model_id, None);
+    let mut capabilities =
+        resolve_model_capabilities(provider.vendor_preset_id.as_deref(), &model_id, None);
     let mut warnings = Vec::new();
-    let source = if should_probe_provider(provider.provider_type) {
+    let source = if should_probe_vendor(provider.vendor_preset_id.as_deref()) {
+        let (protocol, vendor_preset_id, auth, base_url) = runtime_fields_from_record(&provider)?;
         let client = OpenAiCompatibleClient::new(OpenAiCompatibleConfig {
-            provider_type: provider.provider_type,
-            base_url: provider.base_url.clone(),
-            api_key: provider.api_key.clone(),
+            protocol,
+            vendor_preset_id,
+            auth,
+            base_url,
             model: model_id.clone(),
             server_tools: Vec::new(),
             temperature: None,
@@ -285,16 +305,15 @@ pub async fn test_provider_connection(
     const PROVIDER_CONNECTION_TEST_TIMEOUT: Duration = Duration::from_secs(10);
 
     tokio::time::timeout(PROVIDER_CONNECTION_TEST_TIMEOUT, async move {
-        let provider_type =
-            ProviderType::from_db_value(&request.provider_type).ok_or_else(|| {
-                anyhow::anyhow!("unsupported provider type {}", request.provider_type)
-            })?;
+        let protocol = Protocol::from_db_value(&request.protocol)
+            .ok_or_else(|| anyhow::anyhow!("unsupported protocol {}", request.protocol))?;
+        let vendor_preset_id = request.vendor_preset_id.as_deref();
         let settings = SettingsStorage::open()?;
-        let suggested_model = suggested_models_for_provider_type(provider_type)
+        let suggested_model = suggested_models_for_preset(vendor_preset_id)
             .into_iter()
             .next();
         let api_key = resolve_api_key(&settings, request.id, &request.api_key)?;
-        let base_url = normalize_ui_optional_string(provider_type, request.base_url);
+        let base_url = normalize_ui_optional_string(protocol, vendor_preset_id, request.base_url);
         let model = request
             .probe_model
             .as_deref()
@@ -303,11 +322,14 @@ pub async fn test_provider_connection(
             .map(ToOwned::to_owned)
             .or_else(|| suggested_model.clone())
             .or(settings.default_model()?)
-            .unwrap_or_else(|| default_probe_model(provider_type).to_string());
+            .unwrap_or_else(|| probe_model_for_preset(vendor_preset_id).to_string());
+        let (protocol, vendor_preset_id, auth, base_url) =
+            runtime_fields_from_legacy(protocol, vendor_preset_id, api_key, base_url);
         let provider = OpenAiCompatibleClient::new(OpenAiCompatibleConfig {
-            provider_type,
+            protocol,
+            vendor_preset_id,
+            auth,
             base_url,
-            api_key,
             model: model.clone(),
             server_tools: Vec::new(),
             temperature: None,
@@ -342,10 +364,13 @@ fn resolve_active_provider_config(task: Option<&TaskRecord>) -> Result<OpenAiCom
                     .or(settings.default_model()?)
                     .filter(|value| !value.trim().is_empty())
                     .ok_or_else(|| anyhow::anyhow!("missing task model in settings"))?;
+                let (protocol, vendor_preset_id, auth, base_url) =
+                    runtime_fields_from_record(&provider)?;
                 return Ok(OpenAiCompatibleConfig {
-                    provider_type: provider.provider_type,
-                    base_url: provider.base_url,
-                    api_key: provider.api_key,
+                    protocol,
+                    vendor_preset_id,
+                    auth,
+                    base_url,
                     model: model.clone(),
                     server_tools: model_config.server_tools,
                     temperature: task.model_temperature,
@@ -366,10 +391,12 @@ fn resolve_active_provider_config(task: Option<&TaskRecord>) -> Result<OpenAiCom
             .or(settings.default_model()?)
             .filter(|value| !value.trim().is_empty())
             .ok_or_else(|| anyhow::anyhow!("missing default model in settings"))?;
+        let (protocol, vendor_preset_id, auth, base_url) = runtime_fields_from_record(&provider)?;
         return Ok(OpenAiCompatibleConfig {
-            provider_type: provider.provider_type,
-            base_url: provider.base_url,
-            api_key: provider.api_key,
+            protocol,
+            vendor_preset_id,
+            auth,
+            base_url,
             model: model.clone(),
             server_tools: model_config.server_tools,
             temperature: task.and_then(|value| value.model_temperature),
@@ -409,7 +436,11 @@ fn resolve_api_key(
     }
 
     Ok(match provider_id {
-        Some(provider_id) => settings.load_provider(provider_id)?.api_key,
+        Some(provider_id) => settings
+            .load_provider(provider_id)?
+            .auth
+            .api_key_str()
+            .to_string(),
         None => String::new(),
     })
 }
@@ -425,19 +456,27 @@ fn resolve_server_tools(
         .unwrap_or_default())
 }
 
-fn provider_cache_key(provider_type: &ProviderType, base_url: Option<&str>) -> String {
+fn provider_cache_key(legacy_db: &str, base_url: Option<&str>) -> String {
     match base_url {
         Some(base_url) if !base_url.trim().is_empty() => {
-            format!("{}::{}", provider_type.as_db_value(), base_url.trim())
+            format!("{}::{}", legacy_db, base_url.trim())
         }
-        _ => provider_type.as_db_value().to_string(),
+        _ => legacy_db.to_string(),
     }
+}
+
+fn legacy_db_for_provider(provider: &ProviderRecord) -> &str {
+    provider
+        .vendor_preset_id
+        .as_deref()
+        .unwrap_or("openai_compat")
 }
 
 fn resolve_current_model_capabilities(
     task: Option<&TaskRecord>,
 ) -> Result<UiModelCapabilitiesView> {
     let config = resolve_active_provider_config(task)?;
+    let (_, vendor_preset_id) = resolve_active_provider_legacy(task)?;
     let settings = SettingsStorage::open()?;
     let persisted = task
         .and_then(|value| value.selected_model_config_id)
@@ -446,14 +485,41 @@ fn resolve_current_model_capabilities(
         .or(settings.default_model_config()?);
 
     Ok(resolve_model_capabilities(
-        config.provider_type,
+        vendor_preset_id.as_deref(),
         &config.model,
         persisted.as_ref(),
     ))
 }
 
+/// 拿到 task 当前 provider 的 (legacy_db, vendor_preset_id)。
+/// 没有任务 / 没有匹配 provider 时退化为 ("openai_compat", None)。
+fn resolve_active_provider_legacy(
+    task: Option<&TaskRecord>,
+) -> Result<(String, Option<String>)> {
+    let settings = SettingsStorage::open()?;
+    if let Some(task) = task {
+        if let Some(model_config_id) = task.selected_model_config_id {
+            if let Ok(model_config) = settings.load_model_config(model_config_id) {
+                let provider = settings.load_provider(model_config.provider_id)?;
+                return Ok((
+                    legacy_db_for_provider(&provider).to_string(),
+                    provider.vendor_preset_id.clone(),
+                ));
+            }
+        }
+    }
+    if let Some(model_config) = settings.default_model_config()? {
+        let provider = settings.load_provider(model_config.provider_id)?;
+        return Ok((
+            legacy_db_for_provider(&provider).to_string(),
+            provider.vendor_preset_id.clone(),
+        ));
+    }
+    Ok(("openai_compat".to_string(), None))
+}
+
 fn resolve_model_capabilities(
-    provider_type: ProviderType,
+    vendor_preset_id: Option<&str>,
     model_id: &str,
     persisted: Option<&ProviderModelRecord>,
 ) -> UiModelCapabilitiesView {
@@ -488,14 +554,16 @@ fn resolve_model_capabilities(
         .map(|value| value.max_output_tokens)
         .unwrap_or(4_096);
 
-    let supports_vision = matches!(provider_type, ProviderType::Gemini)
-        || normalized.contains("gpt-4o")
-        || normalized.contains("claude-3")
-        || normalized.contains("claude-sonnet-4")
-        || normalized.contains("gemini")
-        || normalized.contains("vision")
-        || normalized.contains("vl");
-    let supports_tool_use = !matches!(provider_type, ProviderType::Cohere);
+    let overrides = default_capabilities_for(vendor_preset_id);
+    let supports_vision = overrides.supports_vision.unwrap_or_else(|| {
+        normalized.contains("gpt-4o")
+            || normalized.contains("claude-3")
+            || normalized.contains("claude-sonnet-4")
+            || normalized.contains("gemini")
+            || normalized.contains("vision")
+            || normalized.contains("vl")
+    });
+    let supports_tool_use = overrides.supports_tool_use.unwrap_or(true);
 
     UiModelCapabilitiesView {
         context_window,
@@ -506,13 +574,6 @@ fn resolve_model_capabilities(
         supports_pdf: false,
         server_tools: Vec::new(),
     }
-}
-
-fn should_probe_provider(provider_type: ProviderType) -> bool {
-    !matches!(
-        provider_type,
-        ProviderType::OpenAi | ProviderType::Anthropic | ProviderType::Gemini
-    )
 }
 
 fn guess_context_window_from_model_name(model_id: &str) -> Option<usize> {
@@ -542,72 +603,43 @@ fn guess_context_window_from_model_name(model_id: &str) -> Option<usize> {
     None
 }
 
-fn suggested_models_for_provider_type(provider_type: ProviderType) -> Vec<String> {
-    match provider_type {
-        ProviderType::OpenAiCompat => vec![],
-        ProviderType::OpenAi => vec![
-            "gpt-5.4".to_string(),
-            "gpt-5".to_string(),
-            "gpt-5-mini".to_string(),
-        ],
-        ProviderType::Anthropic => vec![
-            "claude-sonnet-4-5".to_string(),
-            "claude-3-7-sonnet-latest".to_string(),
-            "claude-3-5-haiku-latest".to_string(),
-        ],
-        ProviderType::Gemini => vec![
-            "gemini-2.5-pro".to_string(),
-            "gemini-2.5-flash".to_string(),
-            "gemini-2.0-flash".to_string(),
-        ],
-        ProviderType::Fireworks => vec![
-            "accounts/fireworks/models/deepseek-v3".to_string(),
-            "accounts/fireworks/models/llama-v3p1-70b-instruct".to_string(),
-        ],
-        ProviderType::Together => vec![
-            "meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo".to_string(),
-            "deepseek-ai/DeepSeek-V3".to_string(),
-        ],
-        ProviderType::Groq => vec![
-            "llama-3.3-70b-versatile".to_string(),
-            "deepseek-r1-distill-llama-70b".to_string(),
-        ],
-        ProviderType::Mimo => vec!["moonshot-v1-8k".to_string(), "moonshot-v1-32k".to_string()],
-        ProviderType::Nebius => vec![
-            "nebius::Qwen/Qwen2.5-Coder-32B-Instruct".to_string(),
-            "nebius::meta-llama/Meta-Llama-3.1-70B-Instruct".to_string(),
-        ],
-        ProviderType::Xai => vec!["grok-3-mini".to_string(), "grok-3".to_string()],
-        ProviderType::DeepSeek => {
-            vec!["deepseek-chat".to_string(), "deepseek-reasoner".to_string()]
-        }
-        ProviderType::Zai => vec!["glm-4.6".to_string(), "coding::glm-4.6".to_string()],
-        ProviderType::BigModel => vec!["glm-4-plus".to_string(), "glm-4-air".to_string()],
-        ProviderType::Cohere => vec!["command-r-plus".to_string(), "command-r".to_string()],
-        ProviderType::Ollama => vec![
-            "qwen2.5-coder:32b".to_string(),
-            "llama3.3:70b".to_string(),
-            "deepseek-r1:32b".to_string(),
-        ],
+/// 从 `ProviderRecord` 读出运行时所需的新四元组字段。
+/// 遇到 `AuthMethod::OAuth` 立刻 bail——本 feature 只留形状占位，不接半成品 flow。
+fn runtime_fields_from_record(
+    provider: &ProviderRecord,
+) -> Result<(Protocol, Option<String>, AuthMethod, Option<String>)> {
+    if matches!(provider.auth, AuthMethod::OAuth { .. }) {
+        anyhow::bail!("oauth auth not yet implemented");
     }
+    Ok((
+        provider.protocol,
+        provider.vendor_preset_id.clone(),
+        provider.auth.clone(),
+        provider.base_url_override.clone(),
+    ))
 }
 
-fn default_probe_model(provider_type: ProviderType) -> &'static str {
-    match provider_type {
-        ProviderType::OpenAiCompat => "gpt-4o-mini",
-        ProviderType::OpenAi => "gpt-5-mini",
-        ProviderType::Anthropic => "claude-3-5-haiku-latest",
-        ProviderType::Gemini => "gemini-2.0-flash",
-        ProviderType::Fireworks => "accounts/fireworks/models/llama-v3p1-70b-instruct",
-        ProviderType::Together => "meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo",
-        ProviderType::Groq => "llama-3.3-70b-versatile",
-        ProviderType::Mimo => "moonshot-v1-8k",
-        ProviderType::Nebius => "nebius::Qwen/Qwen2.5-Coder-32B-Instruct",
-        ProviderType::Xai => "grok-3-mini",
-        ProviderType::DeepSeek => "deepseek-chat",
-        ProviderType::Zai => "glm-4.6",
-        ProviderType::BigModel => "glm-4-air",
-        ProviderType::Cohere => "command-r",
-        ProviderType::Ollama => "qwen2.5-coder:32b",
-    }
+/// 用户还没保存 provider 就测连通性时，从 UI 请求的 (protocol, vendor_preset_id) + api_key / base_url
+/// 派生新四元组。
+fn runtime_fields_from_legacy(
+    protocol: Protocol,
+    vendor_preset_id: Option<&str>,
+    api_key: String,
+    base_url: Option<String>,
+) -> (Protocol, Option<String>, AuthMethod, Option<String>) {
+    let auth = if api_key.trim().is_empty() {
+        if vendor_preset_id == Some("ollama") {
+            AuthMethod::None
+        } else {
+            AuthMethod::ApiKey { key: String::new() }
+        }
+    } else {
+        AuthMethod::ApiKey { key: api_key }
+    };
+    (
+        protocol,
+        vendor_preset_id.map(str::to_string),
+        auth,
+        base_url,
+    )
 }

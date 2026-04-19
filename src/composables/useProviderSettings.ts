@@ -6,11 +6,47 @@ import type {
   ProviderModelsView,
 } from '@/data/mock';
 import { normalizeProviderBaseUrl } from '@/lib/providerBaseUrl';
+import {
+  protocolForToken,
+  vendorPresetIdForToken,
+} from '@/composables/settings/settingsShared';
 
 type UseProviderSettingsOptions = {
   runWorkspaceAction: (action: () => Promise<void>) => Promise<boolean>;
   humanizeError: (error: unknown) => string;
 };
+
+type ProviderFormInput = {
+  id?: number;
+  vendorPresetToken: string;
+  name: string;
+  baseUrl: string;
+  apiKey: string;
+};
+
+type ProbeModelsInput = {
+  id?: number;
+  vendorPresetToken: string;
+  baseUrl: string;
+  apiKey: string;
+  probeModel?: string;
+};
+
+type ProviderTestInput = {
+  id?: number;
+  vendorPresetToken: string;
+  name: string;
+  baseUrl: string;
+  apiKey: string;
+  probeModel?: string;
+};
+
+function splitToken(token: string) {
+  return {
+    protocol: protocolForToken(token),
+    vendorPresetId: vendorPresetIdForToken(token),
+  };
+}
 
 export function useProviderSettings({
   runWorkspaceAction,
@@ -36,8 +72,6 @@ export function useProviderSettings({
 
   async function openSettings() {
     settingsOpen.value = true;
-    // Open the shell first so a slow or stalled backend refresh does not make
-    // the settings entry look unclickable.
     await refreshProviderSettings();
   }
 
@@ -45,24 +79,19 @@ export function useProviderSettings({
     settingsOpen.value = false;
   }
 
-  function buildProbeModelsCacheKey(input: {
-    id?: number;
-    providerType: string;
-    baseUrl: string;
-    apiKey: string;
-  }) {
+  function buildProbeModelsCacheKey(input: ProbeModelsInput) {
     return JSON.stringify({
       id: input.id ?? null,
-      providerType: input.providerType.trim(),
-      baseUrl: normalizeProviderBaseUrl(input.providerType, input.baseUrl),
+      vendorPresetToken: input.vendorPresetToken.trim(),
+      baseUrl: normalizeProviderBaseUrl(input.vendorPresetToken, input.baseUrl),
       apiKey: input.apiKey.trim(),
     });
   }
 
-  function normalizeProviderInput<T extends { providerType: string; baseUrl: string }>(input: T): T {
+  function normalizeBaseUrl<T extends { vendorPresetToken: string; baseUrl: string }>(input: T): T {
     return {
       ...input,
-      baseUrl: normalizeProviderBaseUrl(input.providerType, input.baseUrl),
+      baseUrl: normalizeProviderBaseUrl(input.vendorPresetToken, input.baseUrl),
     };
   }
 
@@ -75,10 +104,19 @@ export function useProviderSettings({
     probeModelCache.clear();
   }
 
-  async function saveProvider(input: { id?: number; providerType: string; name: string; baseUrl: string; apiKey: string }) {
+  async function saveProvider(input: ProviderFormInput) {
+    const normalized = normalizeBaseUrl(input);
+    const { protocol, vendorPresetId } = splitToken(normalized.vendorPresetToken);
     await runWorkspaceAction(async () => {
       providerSettings.value = await invoke<ProviderSettingsView>('upsert_provider', {
-        input: normalizeProviderInput(input),
+        input: {
+          id: normalized.id,
+          protocol,
+          vendorPresetId,
+          name: normalized.name,
+          baseUrl: normalized.baseUrl,
+          apiKey: normalized.apiKey,
+        },
       });
     });
     invalidateProbeModelsCache();
@@ -103,16 +141,8 @@ export function useProviderSettings({
     });
   }
 
-  async function loadProbeModels(input: {
-    id?: number;
-    providerType: string;
-    baseUrl: string;
-    apiKey: string;
-    probeModel?: string;
-  }, options?: {
-    forceRefresh?: boolean;
-  }) {
-    const normalizedInput = normalizeProviderInput(input);
+  async function loadProbeModels(input: ProbeModelsInput, options?: { forceRefresh?: boolean }) {
+    const normalizedInput = normalizeBaseUrl(input);
     const cacheKey = buildProbeModelsCacheKey(normalizedInput);
     if (!options?.forceRefresh) {
       const cachedResponse = probeModelCache.get(cacheKey);
@@ -123,9 +153,17 @@ export function useProviderSettings({
     }
 
     providerProbeModelsLoading.value = true;
+    const { protocol, vendorPresetId } = splitToken(normalizedInput.vendorPresetToken);
     try {
       const response = await invoke<ProviderModelsView>('list_probe_models', {
-        input: normalizedInput,
+        input: {
+          id: normalizedInput.id,
+          protocol,
+          vendorPresetId,
+          baseUrl: normalizedInput.baseUrl,
+          apiKey: normalizedInput.apiKey,
+          probeModel: normalizedInput.probeModel,
+        },
       });
       probeModelCache.set(cacheKey, response);
       applyProbeModelResponse(response);
@@ -139,25 +177,27 @@ export function useProviderSettings({
     }
   }
 
-  async function testProviderConnection(input: {
-    id?: number;
-    providerType: string;
-    name: string;
-    baseUrl: string;
-    apiKey: string;
-    probeModel?: string;
-  }) {
+  async function testProviderConnection(input: ProviderTestInput) {
     providerTestLoading.value = true;
     providerTestMessage.value = '';
     providerTestSuccess.value = false;
-    const normalizedInput = normalizeProviderInput(input);
+    const normalizedInput = normalizeBaseUrl(input);
+    const { protocol, vendorPresetId } = splitToken(normalizedInput.vendorPresetToken);
     const resultHolder: { value?: ProviderConnectionTestResult } = {};
     let failureMessage = '';
     try {
       await runWorkspaceAction(async () => {
         try {
           resultHolder.value = await invoke<ProviderConnectionTestResult>('test_provider_connection', {
-            input: normalizedInput,
+            input: {
+              id: normalizedInput.id,
+              protocol,
+              vendorPresetId,
+              name: normalizedInput.name,
+              baseUrl: normalizedInput.baseUrl,
+              apiKey: normalizedInput.apiKey,
+              probeModel: normalizedInput.probeModel,
+            },
           });
         } catch (error) {
           failureMessage = humanizeError(error);
@@ -195,8 +235,6 @@ export function useProviderSettings({
     }>;
   }) {
     await runWorkspaceAction(async () => {
-      // Use the command response directly so "save" is a single write+refresh hop.
-      // A second load call makes this path uniquely fragile compared with other settings saves.
       providerSettings.value = await invoke<ProviderSettingsView>('upsert_provider_model', {
         input,
       });

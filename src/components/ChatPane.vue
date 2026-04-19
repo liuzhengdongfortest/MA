@@ -269,7 +269,7 @@
           :model-search-query="modelSearchQuery"
           :models-loading="modelsLoading"
           :models-refreshing="modelsRefreshing"
-          :provider-type-label="providerTypeLabel"
+          :vendor-display-label="vendorDisplayLabel"
           :is-model-active="isModelActive"
           @update:model-search-query="modelSearchQuery = $event"
           @select-model="selectModel($event.modelConfigId, $event.model)"
@@ -459,7 +459,7 @@ const {
   isModelActive,
   applyModelSettings,
   resetModelSettingsDraft,
-  providerTypeLabel,
+  vendorDisplayLabel,
   closeAllMenus,
 } = useTaskModelSelector({
   taskId: taskIdRef,

@@ -6,17 +6,27 @@ use anyhow::{Context, Result, bail};
 use rusqlite::{Connection, OptionalExtension, params};
 
 mod agents;
+mod auth;
 mod migrations;
 mod models;
 mod normalize;
+mod protocol;
 mod providers;
 mod types;
+mod vendor_preset;
 
 pub(crate) use normalize::normalize_provider_base_url;
+pub use migrations::legacy_provider_type_to_split;
+pub use auth::{AuthMethod, AuthMethodKind};
+pub use protocol::Protocol;
 pub use types::{
     AgentProfileRecord, ModelConfigRecord, ProviderModelRecord, ProviderRecord,
-    ProviderSettingsSnapshot, ProviderType, ServerToolCapability, ServerToolConfig,
-    ServerToolFormat,
+    ProviderSettingsSnapshot, ServerToolCapability, ServerToolConfig, ServerToolFormat,
+};
+pub use vendor_preset::{
+    ModelCapabilityOverrides, VENDOR_PRESETS, VendorPreset, default_base_url_for,
+    default_capabilities_for, lookup_preset, probe_model_for_preset, should_probe_vendor,
+    suggested_models_for_preset,
 };
 
 use normalize::{
@@ -281,7 +291,8 @@ mod tests {
         let provider = storage
             .upsert_provider(
                 None,
-                ProviderType::OpenAiCompat,
+                Protocol::OpenAi,
+                None,
                 "Compat",
                 "test-key",
                 "https://example.com/v1",
@@ -344,7 +355,8 @@ mod tests {
         storage
             .upsert_provider(
                 None,
-                ProviderType::OpenAiCompat,
+                Protocol::OpenAi,
+                None,
                 "Compat",
                 "test-key",
                 "https://example.com/v1",
@@ -417,5 +429,85 @@ mod tests {
                 format: ServerToolFormat::OpenAiChatCompletions,
             }
         );
+    }
+
+    #[test]
+    fn migration_backfills_protocol_and_vendor_preset_from_legacy_provider_type() {
+        let storage = open_temp_settings_storage("split-backfill");
+
+        // 模拟"旧 DB 升级"：直接插入一行、把 protocol / vendor_preset_id 列清空，
+        // 然后再跑一次 migration，确认回填到期望值。
+        let now = 1_712_000_000_i64;
+        storage
+            .connection
+            .execute(
+                "INSERT INTO providers (id, name, provider_type, api_key, base_url, created_at, protocol, vendor_preset_id)
+                 VALUES (?1, ?2, 'deepseek', 'sk-legacy', '', ?3, '', '')",
+                params![42_i64, "Legacy DeepSeek", now],
+            )
+            .expect("seed legacy provider row");
+
+        // 重开 storage 会再次跑 initialize_schema，其中包含 migrate_provider_type_split
+        let mut reopened = SettingsStorage {
+            db_path: storage.db_path.clone(),
+            connection: Connection::open(&storage.db_path).expect("reopen"),
+        };
+        reopened
+            .connection
+            .pragma_update(None, "foreign_keys", "ON")
+            .expect("enable fk");
+        reopened.initialize_schema().expect("re-run migrations");
+
+        let record = reopened.load_provider(42).expect("load provider 42");
+        assert_eq!(record.protocol, Protocol::OpenAi);
+        assert_eq!(record.vendor_preset_id.as_deref(), Some("deepseek"));
+        assert!(matches!(record.auth, AuthMethod::ApiKey { ref key } if key == "sk-legacy"));
+    }
+
+    #[test]
+    fn migration_handles_openai_compat_without_preset() {
+        let storage = open_temp_settings_storage("compat-no-preset");
+        let now = 1_712_000_000_i64;
+        storage
+            .connection
+            .execute(
+                "INSERT INTO providers (id, name, provider_type, api_key, base_url, created_at, protocol, vendor_preset_id)
+                 VALUES (?1, ?2, 'openai_compat', 'sk', 'https://example.com/v1', ?3, '', '')",
+                params![43_i64, "Custom Compat", now],
+            )
+            .expect("seed compat row");
+
+        let mut reopened = SettingsStorage {
+            db_path: storage.db_path.clone(),
+            connection: Connection::open(&storage.db_path).expect("reopen"),
+        };
+        reopened
+            .connection
+            .pragma_update(None, "foreign_keys", "ON")
+            .expect("enable fk");
+        reopened.initialize_schema().expect("re-run migrations");
+
+        let record = reopened.load_provider(43).expect("load provider 43");
+        assert_eq!(record.protocol, Protocol::OpenAi);
+        assert_eq!(record.vendor_preset_id, None);
+    }
+
+    #[test]
+    fn upsert_writes_both_legacy_and_new_columns() {
+        let storage = open_temp_settings_storage("upsert-both");
+        let provider = storage
+            .upsert_provider(
+                None,
+                Protocol::Anthropic,
+                Some("anthropic"),
+                "Anthropic",
+                "sk-ant",
+                "",
+            )
+            .expect("upsert");
+
+        assert_eq!(provider.protocol, Protocol::Anthropic);
+        assert_eq!(provider.vendor_preset_id.as_deref(), Some("anthropic"));
+        assert!(matches!(provider.auth, AuthMethod::ApiKey { .. }));
     }
 }

@@ -39,18 +39,17 @@ Provider（Claude / GPT / Gemini / ...）
 
 March 的 `AgentContext` 决定内容和顺序，`WireAdapter` 负责把 `RequestMessage` 序列化为各家 wire format 并处理响应解析。
 
-`ProviderType` 同时承担"来源通道类型"和"运行协议选择"两层语义。运行时翻译层按 `ProviderType` 选择 `WireAdapter`，不再单独持久化 `WireFormat` 字段：
+Provider 身份由 `Protocol`（协议）+ `vendor_preset_id`（厂牌）两维正交描述——协议决定走哪个 `WireAdapter`，厂牌只影响默认端点 / server-side tool 分流 / 能力 override。运行时翻译层按 `Protocol` 选择 `WireAdapter`：
 
 ```
-Anthropic                  → AnthropicWire（Anthropic messages API）
-Gemini                     → GeminiWire（generateContent API）
-其余所有类型（OpenAi、OpenAiCompat、Fireworks、Together、Groq …）
-                           → OpenAiWire
-    ├─ OpenAi              → /responses 端点（OpenAI Responses API）
-    └─ 其余                → /chat/completions 端点
+Protocol::Anthropic                → AnthropicWire（Anthropic messages API）
+Protocol::Gemini                   → GeminiWire（generateContent API）
+Protocol::OpenAi
+  ├─ vendor_preset_id = Some("openai")  → OpenAiWire，/responses 端点
+  └─ 其余（deepseek / fireworks / openai_compat / …）→ OpenAiWire，/chat/completions 端点
 ```
 
-`OpenAiWire` 内部还会根据是否注入了需要 `/responses` 格式的 server-side tool 来决定最终端点（`should_use_openai_responses_api` 检查）。
+`OpenAiWire` 内部还会根据是否注入了需要 `/responses` 格式的 server-side tool 来决定最终端点（`should_use_openai_responses_api` 检查，依据 `vendor_preset_id == "openai"`）。
 
 同样是"OpenAI 风格"的 server-side tool，也需要区分 `/responses`（`ServerToolFormat::OpenAiResponses`）和 `/chat/completions`（`ServerToolFormat::OpenAiChatCompletions`）两套注入格式。这个分流属于 provider 兼容职责，不应上浮到 AgentContext。
 
@@ -73,33 +72,38 @@ Gemini                     → GeminiWire（generateContent API）
 ### 数据结构
 
 ```rust
-struct ProviderConfig {
-    id:            i64,
-    name:          String,         // 用户自定义显示名，如 "Anthropic"、"Local Ollama"
-    provider_type: ProviderType,
-    api_key:       String,         // 明文存储（见安全说明）
-    base_url:      Option<String>, // openai_compat 必填，其余可覆盖默认端点
+/// Provider 身份 = Protocol（协议，闭枚举）× vendor_preset_id（厂牌 slug，指向静态表）
+/// + 认证方式 + 端点覆盖。legacy `provider_type` / `api_key` / `base_url` 列仍在 DB 里，
+/// 但只作为 migration 读取入口，不再镜像到内存结构上。
+struct ProviderRecord {
+    id:                i64,
+    name:              String,          // 用户自定义显示名
+    protocol:          Protocol,        // 决定 WireAdapter
+    vendor_preset_id:  Option<String>,  // None = 纯自定义 OpenAI-compat；Some(slug) = 指向 VENDOR_PRESETS 某条
+    auth:              AuthMethod,      // 认证凭据
+    base_url_override: Option<String>,  // None = 用 preset / protocol 的默认端点
+    created_at:        SystemTime,
 }
 
-enum ProviderType {
-    // 协议原生：各有专属 WireAdapter
-    Anthropic,      // → AnthropicWire
-    Gemini,         // → GeminiWire
-    OpenAi,         // → OpenAiWire，走 /responses 端点
-    // 以下均走 OpenAiWire + /chat/completions 端点
-    OpenAiCompat,   // 自定义端点（必须填 base_url）
-    Fireworks,
-    Together,
-    Groq,
-    Mimo,
-    Nebius,
-    Xai,
-    DeepSeek,
-    Zai,
-    BigModel,
-    Cohere,
-    Ollama,         // 本地，默认 http://localhost:11434/v1，不需要 api_key
+enum Protocol {
+    Anthropic,   // → AnthropicWire
+    OpenAi,      // → OpenAiWire
+    Gemini,      // → GeminiWire
 }
+
+enum AuthMethod {
+    None,                             // 本地 Ollama 之类
+    ApiKey { key: String },
+    OAuth { /* 预留，未落地 */ },
+}
+
+/// VENDOR_PRESETS：静态数据表（Rust const），不进 DB。加新厂牌 = 往这个表加一行。
+/// 每条记录：slug（稳定身份）、display_name、protocol、default_base_url、auth_method、
+/// server_tool_format 等。DB 里 `providers.vendor_preset_id` 存 slug。
+///
+/// 当前收录：anthropic / openai / gemini / deepseek / fireworks / together / groq /
+/// mimo / nebius / xai / zai / bigmodel / cohere / ollama。
+/// 纯自定义 OpenAI-compat 不占 preset，`vendor_preset_id = None`。
 
 /// ModelConfig 是运行时一级实体，扁平列表，用户日常面对的
 struct ModelConfigRecord {
@@ -170,12 +174,16 @@ OS keychain 集成是 MVP 后的优化项，当前不做。
 
 ```sql
 CREATE TABLE providers (
-    id            INTEGER PRIMARY KEY,
-    name          TEXT    NOT NULL,
-    provider_type TEXT    NOT NULL DEFAULT 'openai_compat',
-    api_key       TEXT    NOT NULL,
-    base_url      TEXT    NOT NULL DEFAULT '',  -- 空字符串 = 使用该类型的默认端点
-    created_at    INTEGER NOT NULL
+    id               INTEGER PRIMARY KEY,
+    name             TEXT    NOT NULL,
+    -- 新字段（Provider 身份的正式表达）
+    protocol         TEXT    NOT NULL DEFAULT 'openai',  -- 'anthropic' | 'openai' | 'gemini'
+    vendor_preset_id TEXT    NOT NULL DEFAULT '',        -- 空串 = 纯自定义 OpenAI-compat；否则为 VENDOR_PRESETS slug
+    api_key          TEXT    NOT NULL,                   -- ApiKey::key；Ollama / 未来 OAuth 为空串
+    base_url         TEXT    NOT NULL DEFAULT '',        -- 空串 = 使用 preset / protocol 的默认端点
+    -- legacy 字段（additive migration 保留，新代码不再读）
+    provider_type    TEXT    NOT NULL DEFAULT 'openai_compat',
+    created_at       INTEGER NOT NULL
 );
 
 -- 所有用户已激活/接入的模型
@@ -242,11 +250,11 @@ March 内置这些 provider 的协议适配、可用模型列表、模型能力�
 
 ### 预置第三方 Provider（Fireworks / Together / Groq 等）
 
-这些 provider 使用 `/chat/completions` 协议，March 内置了默认端点（见 `ProviderType::default_base_url()`），用户只需填写 API key，无需填写 base URL。
+这些 provider 使用 `/chat/completions` 协议，March 内置了默认端点（见 `VENDOR_PRESETS` 表里对应条目的 `default_base_url`，统一经 `default_base_url_for(protocol, vendor_preset_id)` 查询），用户只需填写 API key，无需填写 base URL。
 
-### 自定义 Provider（OpenAICompat）
+### 自定义 Provider（纯 OpenAI-compat，无 preset）
 
-用户必须填写 base URL 和 API key。协议族（OpenAI-compatible，走 `/chat/completions`）由 provider type 决定，不做自动探测。
+用户必须填写 base URL 和 API key。`protocol = OpenAi` + `vendor_preset_id = None`，走 `/chat/completions`，不做协议自动探测。
 
 ### Ollama
 
@@ -258,7 +266,7 @@ March 内置这些 provider 的协议适配、可用模型列表、模型能力�
 
 ### 连通性测试（Provider 级）
 
-`ProviderClient::test_connection()` 向配置的 provider 发送一个最小探测请求，按 `ProviderType` 选择对应 `WireAdapter` 和端点：
+`ProviderClient::test_connection()` 向配置的 provider 发送一个最小探测请求，按 `Protocol` 选择对应 `WireAdapter` 和端点：
 
 - **Anthropic**：`POST {base_url}/messages`
 - **Gemini**：`POST {base_url}/models/{model}:generateContent`
@@ -268,7 +276,7 @@ March 内置这些 provider 的协议适配、可用模型列表、模型能力�
 
 探测模型（probe model）选择规则：
 1. 优先使用 `RuntimeProviderConfig.model`（不为空时直接用）
-2. `OpenAiCompat` / `Ollama`：若 model 为空，则先调用 `GET {base_url}/models` 取第一个可用模型
+2. 纯自定义 OpenAI-compat（`vendor_preset_id = None`）/ `ollama` preset：若 model 为空，则先调用 `GET {base_url}/models` 取第一个可用模型
 3. 其余类型：model 为空则报错
 
 结论只有"可连通 / 不可连通"，**不承担协议探测职责**。
@@ -301,12 +309,12 @@ March 内置这些 provider 的协议适配、可用模型列表、模型能力�
 | context_window | 内置表或用户输入 | 未知模型给保守默认值 |
 | max_output | 内置表或用户输入 | 未知模型给保守默认值 |
 
-Server-side tools 按 provider type 给出候选项，由用户确认（默认全部关闭）：
+Server-side tools 按 Protocol + vendor_preset 给出候选项，由用户确认（默认全部关闭）：
 
-| Provider Type | 可能支持的 server-side tools |
-|---------------|---------------------------|
+| Protocol | 可能支持的 server-side tools |
+|----------|---------------------------|
 | Anthropic | web_search、code_execution |
-| OpenAI | web_search_preview、code_interpreter、file_search |
+| OpenAi (vendor_preset=openai) | web_search_preview、code_interpreter、file_search |
 | Gemini | google_search、code_execution |
 
 ---
@@ -404,7 +412,7 @@ provider 层默认仍然是"流式优先"，因为 UI 需要即时增量输出�
 设计约束：
 
 - 能力探测是 runtime 行为，不写死在静态 provider 类型判断里
-- 探测粒度至少包含 `provider_type + base_url + model`，避免把一个兼容端点的失败误伤到所有 provider
+- 探测粒度至少包含 `protocol + vendor_preset_id + base_url + model`，避免把一个兼容端点的失败误伤到所有 provider
 - 降级逻辑收敛在 provider 翻译层，agent loop 只消费统一的 `ProviderResponse`
 - debug 信息里要保留本次实际走的是 `streaming`、`non_streaming_cached` 还是 `non_streaming_fallback`
 
@@ -412,7 +420,7 @@ provider 层默认仍然是"流式优先"，因为 UI 需要即时增量输出�
 
 ## Provider 客户端初始化
 
-每个 provider 在 session 启动时初始化 `ProviderClient`，内部按 `ProviderType` 选择对应的 `WireAdapter`（OpenAiWire / AnthropicWire / GeminiWire），配合 reqwest HTTP 客户端完成请求。详见 [provider-core.md](provider-core.md)。
+每个 provider 在 session 启动时初始化 `ProviderClient`，内部按 `Protocol` 选择对应的 `WireAdapter`（OpenAiWire / AnthropicWire / GeminiWire），配合 reqwest HTTP 客户端完成请求。详见 [provider-core.md](provider-core.md)。
 
 ---
 
@@ -471,7 +479,7 @@ Anthropic 可用模型
 1. 按已选 provider type 做连通性测试
 2. 若端点支持，则拉取候选模型列表；否则直接进入手动填写 model_id
 3. 用户选择或填写要添加的模型
-4. March 按 provider type 给出能力表单默认值
+4. March 按 Protocol + vendor_preset 给出能力表单默认值
 5. 用户确认能力与 server-side tools 后加入[模型]列表
 ```
 

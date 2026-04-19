@@ -24,7 +24,7 @@
                   {{ provider.models.length ? `${provider.models.length} 个模型` : '未接入模型' }}
                 </span>
               </div>
-              <p class="mt-1 text-[11px] uppercase tracking-[0.12em] text-text-dim">{{ providerTypeLabel(provider.providerType) }}</p>
+              <p class="mt-1 text-[11px] uppercase tracking-[0.12em] text-text-dim">{{ vendorPresetLabel(vendorTokenFromView(provider.protocol, provider.vendorPresetId)) }}</p>
               <p v-if="provider.baseUrl" class="mt-1 truncate font-mono text-[11px] text-text-dim">{{ provider.baseUrl }}</p>
               <p class="mt-2 text-[12px] text-text-muted">Key: {{ provider.apiKeyHint }}</p>
             </div>
@@ -54,8 +54,8 @@
 
       <form class="space-y-4" @submit.prevent="emit('submitProvider')">
         <div class="dialog-field">
-          <label class="dialog-label" for="provider-type">类型</label>
-          <SettingsSelect v-model="providerType" :options="providerTypeOptions" placeholder="请选择供应商类型" />
+          <label class="dialog-label">类型</label>
+          <SettingsSelect v-model="vendorPresetToken" :options="vendorPresetOptions" placeholder="请选择供应商类型" />
         </div>
         <div class="dialog-field">
           <label class="dialog-label" for="provider-name">名称</label>
@@ -182,6 +182,7 @@ import { Input } from '@/components/ui/input';
 import SettingsCombobox from '@/components/SettingsCombobox.vue';
 import SettingsSelect from '@/components/SettingsSelect.vue';
 import type { ProviderSettingsView } from '@/data/mock';
+import { vendorTokenFromView } from '@/composables/settings/settingsShared';
 
 const props = defineProps<{
   settings: ProviderSettingsView | null;
@@ -194,12 +195,12 @@ const props = defineProps<{
   providerTestSuccess?: boolean;
   showEditor?: boolean;
   activeEditorId: number | null;
-  providerType: string;
+  vendorPresetToken: string;
   providerName: string;
   providerBaseUrl: string;
   providerApiKey: string;
   providerProbeModel: string;
-  providerTypeOptions: Array<{ value: string; label: string }>;
+  vendorPresetOptions: Array<{ value: string; label: string }>;
   providerNamePlaceholder: string;
   baseUrlPlaceholder: string;
   baseUrlPreview: string;
@@ -207,14 +208,14 @@ const props = defineProps<{
   apiKeyPlaceholder: string;
   probeModelPlaceholder: string;
   probeModelSelectPlaceholder: string;
-  providerTypeLabel: (providerTypeValue: string) => string;
+  vendorPresetLabel: (token: string) => string;
 }>();
 
 const emit = defineEmits<{
   startCreate: [];
   startEdit: [provider: ProviderSettingsView['providers'][number]];
   deleteProvider: [providerId: number];
-  'update:providerType': [value: string];
+  'update:vendorPresetToken': [value: string];
   'update:providerName': [value: string];
   'update:providerBaseUrl': [value: string];
   'update:providerApiKey': [value: string];
@@ -226,9 +227,9 @@ const emit = defineEmits<{
   closeEditor: [];
 }>();
 
-const providerType = computed({
-  get: () => props.providerType,
-  set: (value: string) => emit('update:providerType', value),
+const vendorPresetToken = computed({
+  get: () => props.vendorPresetToken,
+  set: (value: string) => emit('update:vendorPresetToken', value),
 });
 const providerName = computed({
   get: () => props.providerName,

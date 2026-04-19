@@ -22,17 +22,17 @@ const providerRequestPathPreview: Record<string, string> = {
   gemini: '/models/{model}:generateContent',
 };
 
-export function defaultProviderBaseUrl(providerType: string) {
-  return providerBaseUrlDefaults[providerType] ?? 'https://api.example.com/v1';
+export function defaultProviderBaseUrl(vendorPresetToken: string) {
+  return providerBaseUrlDefaults[vendorPresetToken] ?? 'https://api.example.com/v1';
 }
 
-export function normalizeProviderBaseUrl(providerType: string, rawValue: string) {
+export function normalizeProviderBaseUrl(vendorPresetToken: string, rawValue: string) {
   const trimmed = rawValue.trim().replace(/\/+$/, '');
   if (!trimmed) {
     return '';
   }
 
-  const defaultBaseUrl = providerBaseUrlDefaults[providerType];
+  const defaultBaseUrl = providerBaseUrlDefaults[vendorPresetToken];
   if (!defaultBaseUrl) {
     return trimmed;
   }
@@ -57,12 +57,12 @@ export function normalizeProviderBaseUrl(providerType: string, rawValue: string)
   return trimmed;
 }
 
-export function resolveProviderRequestPreview(providerType: string, rawValue: string) {
-  const normalizedBaseUrl = normalizeProviderBaseUrl(providerType, rawValue);
+export function resolveProviderRequestPreview(vendorPresetToken: string, rawValue: string) {
+  const normalizedBaseUrl = normalizeProviderBaseUrl(vendorPresetToken, rawValue);
   if (!normalizedBaseUrl) {
     return '';
   }
 
-  const requestPath = providerRequestPathPreview[providerType] ?? '/chat/completions';
+  const requestPath = providerRequestPathPreview[vendorPresetToken] ?? '/chat/completions';
   return `${normalizedBaseUrl}${requestPath}`;
 }

@@ -215,10 +215,11 @@ impl UiProviderView {
         Self {
             id: provider.id,
             name: provider.name,
-            provider_type: provider.provider_type.as_db_value().to_string(),
-            base_url: provider.base_url,
-            api_key: provider.api_key.clone(),
-            api_key_hint: mask_api_key(&provider.api_key),
+            protocol: provider.protocol.as_db_value().to_string(),
+            vendor_preset_id: provider.vendor_preset_id.clone(),
+            base_url: provider.base_url_override.clone(),
+            api_key: provider.auth.api_key_str().to_string(),
+            api_key_hint: mask_api_key(provider.auth.api_key_str()),
             created_at: system_time_to_unix(provider.created_at),
             models: provider_models
                 .iter()

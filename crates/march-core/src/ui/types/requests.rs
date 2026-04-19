@@ -166,7 +166,8 @@ pub struct UiCloseOpenFileRequest {
 #[serde(rename_all = "camelCase")]
 pub struct UiUpsertProviderRequest {
     pub id: Option<i64>,
-    pub provider_type: String,
+    pub protocol: String,
+    pub vendor_preset_id: Option<String>,
     pub name: String,
     pub api_key: String,
     pub base_url: String,
@@ -233,7 +234,8 @@ pub struct UiRestoreMarchPromptRequest;
 #[serde(rename_all = "camelCase")]
 pub struct UiTestProviderConnectionRequest {
     pub id: Option<i64>,
-    pub provider_type: String,
+    pub protocol: String,
+    pub vendor_preset_id: Option<String>,
     pub name: String,
     pub api_key: String,
     pub base_url: String,
@@ -244,7 +246,8 @@ pub struct UiTestProviderConnectionRequest {
 #[serde(rename_all = "camelCase")]
 pub struct UiProbeProviderModelsRequest {
     pub id: Option<i64>,
-    pub provider_type: String,
+    pub protocol: String,
+    pub vendor_preset_id: Option<String>,
     pub api_key: String,
     pub base_url: String,
     pub probe_model: Option<String>,

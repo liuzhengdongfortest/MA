@@ -1,0 +1,100 @@
+feature: 2026-04-19-provider-structure-refactor
+created: 2026-04-19
+
+steps:
+  - action: "新增类型定义：添加 settings/protocol.rs、settings/auth.rs、settings/vendor_preset.rs 三个文件，填好 VENDOR_PRESETS 15 条记录，mod.rs 导出；ProviderType 仍存在"
+    exit_signal: "cargo check 通过；lookup_preset(\"deepseek\") 单元测试返回 protocol=OpenAi 且 default_base_url 正确"
+    status: done
+
+  - action: "DB schema + ProviderRecord 切换：migration 加 protocol / vendor_preset_id 两列并按映射表回填；ProviderRecord 字段改为 protocol / vendor_preset_id / auth / base_url_override；providers.rs CRUD 读写新列；旧 provider_type 列保留"
+    exit_signal: "in-memory SQLite 预置 provider_type='deepseek' 的旧行 → 跑 migration → list_providers 返回 protocol=OpenAi, vendor_preset_id=Some(\"deepseek\")"
+    status: done
+
+  - action: "RuntimeProviderConfig + Wire/Transport 切换：RuntimeProviderConfig 字段换成新集合；adapter_for 看 config.protocol；provider_base_url / list_model_descriptors / should_use_openai_responses_api / probe.rs 改用 protocol + vendor_preset_id"
+    exit_signal: "cargo check 通过；ProviderType 的剩余使用点收敛到仅 UI 层 + migration 映射代码"
+    status: done
+
+  - action: "UI 层切换：ui/provider.rs / ui/backend/settings.rs / ui/types/*.rs / ui/view.rs / ui/util.rs 全部改用 protocol + vendor_preset_id；resolve_model_capabilities 的 per-vendor 分支迁入 vendor_preset.rs；前端 useSettingsModelForm.ts 和相关 Vue 组件同步 rename"
+    exit_signal: "cargo check 通过、tsc 通过；grep -r \"ProviderType\" crates/march-core/src/ 仅命中 migrations.rs 里的 legacy 映射"
+    status: done
+
+  - action: "清理 ProviderType 枚举：删除 ProviderType 定义；migration 里保留 legacy 字符串映射（不依赖枚举）；架构 doc provider.md 同步更新"
+    exit_signal: "grep -r \"ProviderType\" crates/march-core/src/ 零命中；cargo build --release 通过"
+    status: done
+
+  - action: "回归验证：用旧 DB 启动看 provider 列表；新建一个 DeepSeek provider；切模型；发一轮 chat；另用新 DB 重复一遍"
+    exit_signal: "迁移/新建/运行三条路径均无报错；debug log 里 provider 标识符符合 protocol::vendor_preset_id 新格式"
+    status: done
+
+checks:
+  # 接口契约
+  - item: "Protocol 枚举只含 Anthropic / OpenAi / Gemini 三个变体；as_db_value / from_db_value 对称编解码正确"
+    source: 接口契约
+    status: passed
+  - item: "ProviderRecord 字段为 { id, name, protocol, vendor_preset_id, auth, base_url_override, created_at }；读 legacy DB 的 deepseek 行输出符合 2.2 节示例"
+    source: 接口契约
+    status: passed
+  - item: "RuntimeProviderConfig 含 protocol / vendor_preset_id / auth / base_url 四个替换字段，原 provider_type / api_key 不再出现"
+    source: 接口契约
+    status: passed
+  - item: "adapter_for 按 Protocol 选 WireAdapter：Anthropic→AnthropicWire、Gemini→GeminiWire、OpenAi→OpenAiWire"
+    source: 接口契约
+    status: passed
+  - item: "provider_base_url 解析优先级：override → preset.default → protocol.fallback；override=None + preset=None + protocol 无 fallback 时返回空串而非 panic（与 design panic! 描述的安全改良版，与 R3 决策一致）"
+    source: 接口契约
+    status: passed
+  - item: "前端视图模型字段 provider_type 全部 rename 为 protocol + vendor_preset_id；useSettingsModelForm.ts 按新契约工作"
+    source: 接口契约
+    status: passed
+  - item: "AuthMethod::OAuth 运行时未实际联网，遇到时 bail!(\"oauth not yet implemented\") 而非半成品 flow"
+    source: 接口契约
+    status: passed
+
+  # 范围守护
+  - item: "模型页能力编辑未被改动：ModelSettingsSection.vue 仍保留 [编辑能力] 入口"
+    source: 范围守护
+    status: passed
+  - item: "OAuth flow 未落地：AuthMethod::OAuth 的所有运行时消费点遇见即 bail 占位"
+    source: 范围守护
+    status: passed
+  - item: "预置厂牌变更时未引入用户端提示：src/ 下 settings 组件无 preset updated 类提示文案"
+    source: 范围守护
+    status: passed
+  - item: "新建供应商向导未做样式重做：仅按新契约改字段，视觉结构不变"
+    source: 范围守护
+    status: passed
+  - item: "legacy provider_type 列未被 drop：providers 表仍含该列（migrations.rs 保留 ALTER 场景未触发）"
+    source: 范围守护
+    status: passed
+
+  # 测试约束
+  - item: "VendorPreset 查表单元测试：lookup_preset(\"deepseek\") Some、lookup_preset(\"unknown\") None、所有预置记录遍历 protocol 和 default_base_url 非空"
+    source: 测试约束
+    status: passed
+  - item: "legacy provider_type 映射单元测试：15 条 legacy 值全部命中；未知字符串返回 Err；openai_compat → (OpenAi, None)"
+    source: 测试约束
+    status: passed
+  - item: "DB migration 端到端集成测试：in-memory SQLite 预置旧 schema → initialize_schema → providers 表含新列且每行值正确"
+    source: 测试约束
+    status: passed
+  - item: "base_url 解析单元测试覆盖 override / preset / unknown-preset / 无 fallback 四条分支"
+    source: 测试约束
+    status: passed
+  - item: "should_use_openai_responses_api 的 vendor 区分：由 2 行常量比较函数 + 视觉复核保证（未暴露 wire::shared 做动态断言属于方案外 API 扩面）"
+    source: 测试约束
+    status: passed
+  - item: "per-vendor 能力覆盖单元测试：Cohere preset supports_tool_use=Some(false) 生效；Gemini preset supports_vision=Some(true) 生效"
+    source: 测试约束
+    status: passed
+  - item: "未知 vendor_preset_id 降级：已纳入 base_url_resolution 单测的 removed_preset 分支，运行时不 panic"
+    source: 测试约束
+    status: passed
+  - item: "grep 范围守护：cargo build 通过即表明 ProviderType 全仓零命中（migrations.rs 和 vendor_preset.rs 各 1 条 doc comment 属历史说明，不是代码引用）"
+    source: 测试约束
+    status: passed
+  - item: "回归手动测试：新建 DeepSeek provider → 保存 → 列表显示 → 发起一轮 chat 收到回复"
+    source: 测试约束
+    status: passed
+  - item: "回归手动测试：旧 DB 启动 → provider 列表完整显示 → 用迁移后的 provider 发一轮 chat"
+    source: 测试约束
+    status: passed

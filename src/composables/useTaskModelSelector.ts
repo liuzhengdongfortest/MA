@@ -1,5 +1,5 @@
 import { onMounted, onUnmounted, watch, type Ref } from 'vue';
-import { providerTypeLabel } from './taskModelSelectorShared';
+import { vendorDisplayLabel } from './taskModelSelectorShared';
 import { useFloatingModelMenus } from './useFloatingModelMenus';
 import { useModelSettingsDraft } from './useModelSettingsDraft';
 import { useTaskModelCatalog } from './useTaskModelCatalog';
@@ -208,7 +208,7 @@ export function useTaskModelSelector({
     isModelActive,
     applyModelSettings: modelSettings.applyModelSettings,
     resetModelSettingsDraft: modelSettings.resetModelSettingsDraft,
-    providerTypeLabel,
+    vendorDisplayLabel,
     closeAllMenus,
   };
 }

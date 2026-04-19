@@ -4,7 +4,8 @@ export type FlatModelItem = {
   modelConfigId: number;
   providerId: number;
   providerName: string;
-  providerType: string;
+  protocol: string;
+  vendorPresetId: string | null;
   displayName: string;
   modelId: string;
 };
@@ -37,23 +38,38 @@ export function buildCachedTaskModelSelector(response: TaskModelSelectorView): C
       modelConfigId: model.modelConfigId,
       providerId: model.providerId,
       providerName: model.providerName,
-      providerType: model.providerType,
+      protocol: model.protocol,
+      vendorPresetId: model.vendorPresetId ?? null,
       displayName: model.displayName,
       modelId: model.modelId,
     })),
   };
 }
 
-export function providerTypeLabel(providerType: string) {
-  const labels: Record<string, string> = {
+/** 从 (protocol, vendorPresetId) 推出用于展示的厂牌标签。
+ *  vendorPresetId 不为空时优先用 preset 名；否则退化为 protocol 名（如 openai 兼容）。 */
+export function vendorDisplayLabel(protocol: string, vendorPresetId: string | null | undefined) {
+  const presetLabels: Record<string, string> = {
     anthropic: 'Anthropic',
     openai: 'OpenAI',
     gemini: 'Gemini',
-    openai_compat: 'OpenAI 兼容',
     ollama: 'Ollama',
-    env: '环境',
+    deepseek: 'DeepSeek',
+    fireworks: 'Fireworks',
+    together: 'Together',
+    groq: 'Groq',
+    mimo: 'Mimo',
+    nebius: 'Nebius',
+    xai: 'xAI',
+    zai: 'ZAI',
+    bigmodel: 'BigModel',
+    cohere: 'Cohere',
   };
-  return labels[providerType] ?? providerType;
+  if (vendorPresetId && presetLabels[vendorPresetId]) return presetLabels[vendorPresetId];
+  if (vendorPresetId) return vendorPresetId;
+  if (protocol === 'anthropic') return 'Anthropic';
+  if (protocol === 'gemini') return 'Gemini';
+  return 'OpenAI 兼容';
 }
 
 export function normalizePath(path?: string) {

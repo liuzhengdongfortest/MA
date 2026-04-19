@@ -105,7 +105,8 @@ pub(super) fn build_anthropic_request(
     let mut headers = json_headers();
     headers.insert(
         "x-api-key",
-        HeaderValue::from_str(&config.api_key).context("invalid anthropic api key header")?,
+        HeaderValue::from_str(config.auth.api_key_str())
+            .context("invalid anthropic api key header")?,
     );
     headers.insert("anthropic-version", HeaderValue::from_static("2023-06-01"));
 

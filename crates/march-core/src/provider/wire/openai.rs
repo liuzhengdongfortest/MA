@@ -109,7 +109,7 @@ pub(super) fn build_openai_responses_request(
     insert_optional_json_field(&mut body, "max_output_tokens", options.max_output_tokens);
 
     let mut headers = json_headers();
-    apply_bearer_auth(&mut headers, &config.api_key)?;
+    apply_bearer_auth(&mut headers, config.auth.api_key_str())?;
 
     Ok(WireRequest {
         url: format!("{}/responses", provider_base_url(config)),

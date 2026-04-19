@@ -433,7 +433,7 @@ export function useWorkspaceApp() {
 
   async function requestProbeModels(input: {
     id?: number;
-    providerType: string;
+    vendorPresetToken: string;
     baseUrl: string;
     apiKey: string;
     probeModel?: string;

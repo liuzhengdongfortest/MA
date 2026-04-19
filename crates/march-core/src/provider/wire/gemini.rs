@@ -135,11 +135,12 @@ pub(super) fn build_gemini_request(
         options.model,
         action
     );
-    if !config.api_key.trim().is_empty() {
+    let api_key = config.auth.api_key_str();
+    if !api_key.trim().is_empty() {
         let separator = if url.contains('?') { '&' } else { '?' };
         url.push(separator);
         url.push_str("key=");
-        url.push_str(&config.api_key);
+        url.push_str(api_key);
     }
 
     Ok(WireRequest {

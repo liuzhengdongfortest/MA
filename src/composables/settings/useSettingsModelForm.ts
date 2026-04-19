@@ -1,7 +1,8 @@
 import { computed, ref, type Ref } from 'vue';
 import type { ProviderSettingsView } from '@/data/mock';
 import {
-  providerTypeLabel,
+  vendorPresetLabel,
+  vendorTokenFromView,
   serverToolDefinitions,
   serverToolFormatLabels,
 } from './settingsShared';
@@ -31,7 +32,7 @@ export function useSettingsModelForm({
   settings,
   probeModels,
   activeEditorId,
-  providerType,
+  vendorPresetToken,
   applyProviderEditorState,
   requestProbeModelsIfNeeded,
   onSaveProviderModel,
@@ -39,7 +40,7 @@ export function useSettingsModelForm({
   settings: ReadonlyRef<ProviderSettingsView | null>;
   probeModels: ReadonlyRef<string[]>;
   activeEditorId: Ref<number | null>;
-  providerType: Ref<string>;
+  vendorPresetToken: Ref<string>;
   applyProviderEditorState: (provider?: ProviderItem) => void;
   requestProbeModelsIfNeeded: () => void;
   onSaveProviderModel: (input: SaveProviderModelInput) => void;
@@ -63,7 +64,7 @@ export function useSettingsModelForm({
   const modelProviderOptions = computed(() =>
     (settings.value?.providers ?? []).map((provider) => ({
       value: String(provider.id),
-      label: `${provider.name} · ${providerTypeLabel(provider.providerType)}`,
+      label: `${provider.name} · ${vendorPresetLabel(vendorTokenFromView(provider.protocol, provider.vendorPresetId))}`,
     })),
   );
 
@@ -148,17 +149,17 @@ export function useSettingsModelForm({
     startCreateProviderModel();
   }
 
-  function isServerToolFormatCompatibleWithProviderType(format: string, providerTypeValue: string) {
-    if (!providerTypeValue) {
+  function isServerToolFormatCompatibleWithVendor(format: string, token: string) {
+    if (!token) {
       return true;
     }
     if (format === 'openai_responses') {
-      return providerTypeValue === 'openai';
+      return token === 'openai';
     }
     if (format === 'openai_chat_completions') {
-      return !['anthropic', 'gemini', 'openai'].includes(providerTypeValue);
+      return !['anthropic', 'gemini', 'openai'].includes(token);
     }
-    return format === providerTypeValue;
+    return format === token;
   }
 
   function serverToolFormatOptionLabel(capability: string, format: string) {
@@ -196,7 +197,7 @@ export function useSettingsModelForm({
   function serverToolFormatOptions(capability: string) {
     const definition = serverToolDefinitions.find((tool) => tool.capability === capability);
     const formats = (definition?.formats ?? []).filter((format) =>
-      isServerToolFormatCompatibleWithProviderType(format, providerType.value),
+      isServerToolFormatCompatibleWithVendor(format, vendorPresetToken.value),
     );
     return formats.map((format) => ({
       value: format,

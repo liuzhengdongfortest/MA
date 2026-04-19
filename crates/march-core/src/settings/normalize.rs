@@ -1,9 +1,9 @@
 use reqwest::Url;
 
-use super::ProviderType;
-
+/// 把用户填写的 base_url 归一化：trim 尾斜杠；如果没带 path 就继承 `default_base_url` 的 path。
+/// 传入 `default_base_url` 为空字符串表示没有 default（无 preset、protocol 也无 fallback）——退回裸 trim。
 pub(crate) fn normalize_provider_base_url(
-    provider_type: ProviderType,
+    default_base_url: &str,
     raw: impl AsRef<str>,
 ) -> Option<String> {
     let trimmed = raw.as_ref().trim().trim_end_matches('/').to_string();
@@ -11,7 +11,7 @@ pub(crate) fn normalize_provider_base_url(
         return None;
     }
 
-    let Ok(default_url) = Url::parse(provider_type.default_base_url()) else {
+    let Ok(default_url) = Url::parse(default_base_url) else {
         return Some(trimmed);
     };
     let default_path = default_url.path().trim_end_matches('/');

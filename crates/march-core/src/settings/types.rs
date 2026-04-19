@@ -1,111 +1,7 @@
 use std::time::SystemTime;
 
-/// ProviderType 对应设置页和运行时可选的 provider 入口。
-/// 旧版本只有 OpenAI-compatible，这里保留 compat 作为自定义端点类型。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ProviderType {
-    OpenAiCompat,
-    OpenAi,
-    Anthropic,
-    Gemini,
-    Fireworks,
-    Together,
-    Groq,
-    Mimo,
-    Nebius,
-    Xai,
-    DeepSeek,
-    Zai,
-    BigModel,
-    Cohere,
-    Ollama,
-}
-
-impl ProviderType {
-    pub fn as_db_value(self) -> &'static str {
-        match self {
-            ProviderType::OpenAiCompat => "openai_compat",
-            ProviderType::OpenAi => "openai",
-            ProviderType::Anthropic => "anthropic",
-            ProviderType::Gemini => "gemini",
-            ProviderType::Fireworks => "fireworks",
-            ProviderType::Together => "together",
-            ProviderType::Groq => "groq",
-            ProviderType::Mimo => "mimo",
-            ProviderType::Nebius => "nebius",
-            ProviderType::Xai => "xai",
-            ProviderType::DeepSeek => "deepseek",
-            ProviderType::Zai => "zai",
-            ProviderType::BigModel => "bigmodel",
-            ProviderType::Cohere => "cohere",
-            ProviderType::Ollama => "ollama",
-        }
-    }
-
-    pub fn from_db_value(raw: &str) -> Option<Self> {
-        match raw.trim().to_ascii_lowercase().as_str() {
-            "openai_compat" => Some(Self::OpenAiCompat),
-            "openai" => Some(Self::OpenAi),
-            "anthropic" => Some(Self::Anthropic),
-            "gemini" => Some(Self::Gemini),
-            "fireworks" => Some(Self::Fireworks),
-            "together" => Some(Self::Together),
-            "groq" => Some(Self::Groq),
-            "mimo" => Some(Self::Mimo),
-            "nebius" => Some(Self::Nebius),
-            "xai" => Some(Self::Xai),
-            "deepseek" => Some(Self::DeepSeek),
-            "zai" => Some(Self::Zai),
-            "bigmodel" => Some(Self::BigModel),
-            "cohere" => Some(Self::Cohere),
-            "ollama" => Some(Self::Ollama),
-            _ => None,
-        }
-    }
-
-    pub fn requires_api_key(self) -> bool {
-        !matches!(self, Self::Ollama)
-    }
-
-    pub fn base_url_required(self) -> bool {
-        matches!(self, Self::OpenAiCompat)
-    }
-
-    pub fn default_base_url(self) -> &'static str {
-        match self {
-            ProviderType::OpenAiCompat | ProviderType::OpenAi => "https://api.openai.com/v1",
-            ProviderType::Anthropic => "https://api.anthropic.com/v1",
-            ProviderType::Gemini => "https://generativelanguage.googleapis.com/v1beta",
-            ProviderType::Fireworks => "https://api.fireworks.ai/inference/v1",
-            ProviderType::Together => "https://api.together.xyz/v1",
-            ProviderType::Groq => "https://api.groq.com/openai/v1",
-            ProviderType::Mimo => "https://api.mimo.org/v1",
-            ProviderType::Nebius => "https://api.studio.nebius.com/v1",
-            ProviderType::Xai => "https://api.x.ai/v1",
-            ProviderType::DeepSeek => "https://api.deepseek.com/v1",
-            ProviderType::Zai => "https://api.z.ai/api/paas/v4",
-            ProviderType::BigModel => "https://open.bigmodel.cn/api/paas/v4",
-            ProviderType::Cohere => "https://api.cohere.com/v2",
-            ProviderType::Ollama => "http://localhost:11434/v1",
-        }
-    }
-
-    pub fn uses_anthropic_api(self) -> bool {
-        matches!(self, Self::Anthropic)
-    }
-
-    pub fn uses_gemini_api(self) -> bool {
-        matches!(self, Self::Gemini)
-    }
-
-    pub fn uses_openai_responses_api(self) -> bool {
-        matches!(self, Self::OpenAi)
-    }
-
-    pub fn uses_openai_api(self) -> bool {
-        !self.uses_anthropic_api() && !self.uses_gemini_api()
-    }
-}
+use super::auth::AuthMethod;
+use super::protocol::Protocol;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ServerToolCapability {
@@ -168,13 +64,21 @@ pub struct ServerToolConfig {
     pub format: ServerToolFormat,
 }
 
+/// Provider 记录。`protocol` + `vendor_preset_id` 是厂牌身份的正式字段；
+/// `auth` 持有认证凭据；`base_url_override` 是用户手填的端点覆盖。
+///
+/// DB 仍保留 legacy `provider_type` / `api_key` / `base_url` 列，但仅作为 migration
+/// 读取入口——不再镜像到内存结构上。
 #[derive(Debug, Clone)]
 pub struct ProviderRecord {
     pub id: i64,
     pub name: String,
-    pub provider_type: ProviderType,
-    pub api_key: String,
-    pub base_url: Option<String>,
+    pub protocol: Protocol,
+    /// 稳定 slug，指向 `VENDOR_PRESETS` 里某条记录；`None` 表示纯自定义（旧 `OpenAiCompat`）
+    pub vendor_preset_id: Option<String>,
+    pub auth: AuthMethod,
+    /// 用户手填的 base_url override；`None` 表示用 preset 的 default / protocol 的 fallback
+    pub base_url_override: Option<String>,
     pub created_at: SystemTime,
 }
 

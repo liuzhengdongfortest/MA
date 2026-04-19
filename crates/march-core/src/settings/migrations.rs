@@ -1,6 +1,34 @@
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 
 use super::{SettingsStorage, set_setting};
+
+/// 旧 `provider_type` 字符串 → 新 `(protocol, vendor_preset_id)` 的映射。
+///
+/// 这是本 feature 的 DB migration 唯一依赖的映射表。放在独立函数里让 migration 逻辑
+/// 不依赖 `ProviderType` 枚举本身（step 5 删除枚举后，migration 仍能独立跑）。
+///
+/// `openai_compat` 特殊：无 preset 身份，映射到 `(OpenAi, None)`。
+pub fn legacy_provider_type_to_split(raw: &str) -> Result<(&'static str, Option<&'static str>)> {
+    let normalized = raw.trim().to_ascii_lowercase();
+    Ok(match normalized.as_str() {
+        "anthropic" => ("anthropic", Some("anthropic")),
+        "openai" => ("openai", Some("openai")),
+        "gemini" => ("gemini", Some("gemini")),
+        "openai_compat" => ("openai", None),
+        "deepseek" => ("openai", Some("deepseek")),
+        "fireworks" => ("openai", Some("fireworks")),
+        "together" => ("openai", Some("together")),
+        "groq" => ("openai", Some("groq")),
+        "mimo" => ("openai", Some("mimo")),
+        "nebius" => ("openai", Some("nebius")),
+        "xai" => ("openai", Some("xai")),
+        "zai" => ("openai", Some("zai")),
+        "bigmodel" => ("openai", Some("bigmodel")),
+        "cohere" => ("openai", Some("cohere")),
+        "ollama" => ("openai", Some("ollama")),
+        other => bail!("unknown legacy provider_type value: {other}"),
+    })
+}
 
 impl SettingsStorage {
     pub(super) fn initialize_schema(&mut self) -> Result<()> {
@@ -99,6 +127,57 @@ impl SettingsStorage {
         self.shrink_model_configs_schema()?;
         self.migrate_legacy_default_model_setting()?;
         self.migrate_legacy_agent_model_binding()?;
+        self.migrate_provider_type_split()?;
+
+        Ok(())
+    }
+
+    /// 给 `providers` 表加 `protocol` / `vendor_preset_id` 两列，并按映射表回填。
+    ///
+    /// **本 feature 不 drop 旧 `provider_type` 列**——保留一个版本做安全垫，下一个 provider feature 再清理。
+    ///
+    /// 失败语义：加列失败 → bail，旧列仍是权威，下次启动仍可重试；
+    /// 回填失败 → bail，这一行的 `protocol` 会留空，下次启动重跑能再次尝试。
+    fn migrate_provider_type_split(&self) -> Result<()> {
+        if !self.table_has_column("providers", "protocol")? {
+            self.connection
+                .execute(
+                    "ALTER TABLE providers ADD COLUMN protocol TEXT NOT NULL DEFAULT ''",
+                    [],
+                )
+                .context("failed to add providers.protocol column")?;
+        }
+        if !self.table_has_column("providers", "vendor_preset_id")? {
+            self.connection
+                .execute(
+                    "ALTER TABLE providers ADD COLUMN vendor_preset_id TEXT NOT NULL DEFAULT ''",
+                    [],
+                )
+                .context("failed to add providers.vendor_preset_id column")?;
+        }
+
+        // 回填尚未填充的行（protocol 空 = 未迁移）
+        let mut statement = self
+            .connection
+            .prepare("SELECT id, provider_type FROM providers WHERE protocol = ''")
+            .context("failed to prepare provider backfill query")?;
+        let rows: Vec<(i64, String)> = statement
+            .query_map([], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)))
+            .context("failed to query legacy provider rows")?
+            .collect::<std::result::Result<_, _>>()
+            .context("failed to decode legacy provider row")?;
+        drop(statement);
+
+        for (id, legacy) in rows {
+            let (protocol, vendor_preset_id) = legacy_provider_type_to_split(&legacy)
+                .with_context(|| format!("failed to map legacy provider_type for row {id}"))?;
+            self.connection
+                .execute(
+                    "UPDATE providers SET protocol = ?1, vendor_preset_id = ?2 WHERE id = ?3",
+                    rusqlite::params![protocol, vendor_preset_id.unwrap_or(""), id],
+                )
+                .with_context(|| format!("failed to backfill provider row {id}"))?;
+        }
 
         Ok(())
     }
@@ -378,5 +457,58 @@ impl SettingsStorage {
             .collect::<std::result::Result<Vec<_>, _>>()?
             .into_iter()
             .any(|name| name == column))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::legacy_provider_type_to_split;
+
+    #[test]
+    fn maps_all_known_legacy_values() {
+        let expected: &[(&str, (&str, Option<&str>))] = &[
+            ("anthropic", ("anthropic", Some("anthropic"))),
+            ("openai", ("openai", Some("openai"))),
+            ("gemini", ("gemini", Some("gemini"))),
+            ("openai_compat", ("openai", None)),
+            ("deepseek", ("openai", Some("deepseek"))),
+            ("fireworks", ("openai", Some("fireworks"))),
+            ("together", ("openai", Some("together"))),
+            ("groq", ("openai", Some("groq"))),
+            ("mimo", ("openai", Some("mimo"))),
+            ("nebius", ("openai", Some("nebius"))),
+            ("xai", ("openai", Some("xai"))),
+            ("zai", ("openai", Some("zai"))),
+            ("bigmodel", ("openai", Some("bigmodel"))),
+            ("cohere", ("openai", Some("cohere"))),
+            ("ollama", ("openai", Some("ollama"))),
+        ];
+        for (input, expected) in expected {
+            assert_eq!(
+                legacy_provider_type_to_split(input).unwrap(),
+                *expected,
+                "mismatch for input {input}",
+            );
+        }
+    }
+
+    #[test]
+    fn unknown_legacy_returns_err() {
+        assert!(legacy_provider_type_to_split("unknown-vendor").is_err());
+    }
+
+    #[test]
+    fn openai_compat_has_no_preset() {
+        let (protocol, vendor) = legacy_provider_type_to_split("openai_compat").unwrap();
+        assert_eq!(protocol, "openai");
+        assert!(vendor.is_none());
+    }
+
+    #[test]
+    fn normalizes_case_and_whitespace() {
+        assert_eq!(
+            legacy_provider_type_to_split("  DeepSeek  ").unwrap(),
+            ("openai", Some("deepseek")),
+        );
     }
 }

@@ -1,14 +1,14 @@
 import { computed, ref, type Ref } from 'vue';
 import type { ProviderSettingsView } from '@/data/mock';
 import { defaultProviderBaseUrl, resolveProviderRequestPreview } from '@/lib/providerBaseUrl';
-import { providerTypeLabel, providerTypeOptions } from './settingsShared';
+import { vendorPresetLabel, vendorPresetOptions, vendorTokenFromView } from './settingsShared';
 
 type ReadonlyRef<T> = Readonly<Ref<T>>;
 type ProviderItem = ProviderSettingsView['providers'][number];
 
 type SaveProviderInput = {
   id?: number;
-  providerType: string;
+  vendorPresetToken: string;
   name: string;
   baseUrl: string;
   apiKey: string;
@@ -20,7 +20,7 @@ type TestProviderInput = SaveProviderInput & {
 
 type RequestProbeModelsInput = {
   id?: number;
-  providerType: string;
+  vendorPresetToken: string;
   baseUrl: string;
   apiKey: string;
   probeModel?: string;
@@ -43,7 +43,7 @@ export function useSettingsProviderForm({
   onRequestProbeModels: (input: RequestProbeModelsInput) => void;
 }) {
   const activeEditorId = ref<number | null>(null);
-  const providerType = ref('openai_compat');
+  const vendorPresetToken = ref('openai_compat');
   const providerName = ref('');
   const providerBaseUrl = ref('');
   const providerApiKey = ref('');
@@ -61,17 +61,17 @@ export function useSettingsProviderForm({
   });
 
   const providerNamePlaceholder = computed(() => {
-    if (providerType.value === 'openai_compat') {
+    if (vendorPresetToken.value === 'openai_compat') {
       return 'OpenRouter / Local vLLM';
     }
-    return providerTypeLabel(providerType.value);
+    return vendorPresetLabel(vendorPresetToken.value);
   });
 
-  const baseUrlPlaceholder = computed(() => defaultProviderBaseUrl(providerType.value));
-  const baseUrlPreview = computed(() => resolveProviderRequestPreview(providerType.value, providerBaseUrl.value));
+  const baseUrlPlaceholder = computed(() => defaultProviderBaseUrl(vendorPresetToken.value));
+  const baseUrlPreview = computed(() => resolveProviderRequestPreview(vendorPresetToken.value, providerBaseUrl.value));
 
   const baseUrlHint = computed(() => {
-    if (providerType.value === 'openai_compat') {
+    if (vendorPresetToken.value === 'openai_compat') {
       return '这个类型通常需要显式填写自定义端点，例如 OpenRouter、硅基流动或自建网关。';
     }
 
@@ -79,14 +79,14 @@ export function useSettingsProviderForm({
   });
 
   const apiKeyPlaceholder = computed(() => {
-    if (providerType.value === 'ollama') {
+    if (vendorPresetToken.value === 'ollama') {
       return activeEditorId.value ? '留空即可，当前类型默认不需要 API key' : '可留空';
     }
     return activeEditorId.value ? '留空则保持当前 API key' : 'sk-...';
   });
 
   const probeModelPlaceholder = computed(() => {
-    if (providerType.value === 'openai_compat') {
+    if (vendorPresetToken.value === 'openai_compat') {
       return '例如 gpt-4o-mini / kimi-k2 / qwen2.5-coder';
     }
     return '留空则使用内置建议模型';
@@ -94,7 +94,9 @@ export function useSettingsProviderForm({
 
   function applyProviderEditorState(provider?: ProviderItem) {
     activeEditorId.value = provider?.id ?? null;
-    providerType.value = provider?.providerType ?? 'openai_compat';
+    vendorPresetToken.value = provider
+      ? vendorTokenFromView(provider.protocol, provider.vendorPresetId)
+      : 'openai_compat';
     providerName.value = provider?.name ?? '';
     providerBaseUrl.value = provider?.baseUrl ?? '';
     providerApiKey.value = provider?.apiKey ?? '';
@@ -104,7 +106,7 @@ export function useSettingsProviderForm({
   function requestProbeModelsNow(forceRefresh = false) {
     onRequestProbeModels({
       id: activeEditorId.value ?? undefined,
-      providerType: providerType.value,
+      vendorPresetToken: vendorPresetToken.value,
       baseUrl: providerBaseUrl.value,
       apiKey: providerApiKey.value,
       probeModel: providerProbeModel.value,
@@ -153,7 +155,7 @@ export function useSettingsProviderForm({
   function submitProvider() {
     onSaveProvider({
       id: activeEditorId.value ?? undefined,
-      providerType: providerType.value,
+      vendorPresetToken: vendorPresetToken.value,
       name: providerName.value,
       baseUrl: providerBaseUrl.value,
       apiKey: providerApiKey.value,
@@ -163,7 +165,7 @@ export function useSettingsProviderForm({
   function testProvider() {
     onTestProvider({
       id: activeEditorId.value ?? undefined,
-      providerType: providerType.value,
+      vendorPresetToken: vendorPresetToken.value,
       name: providerName.value,
       baseUrl: providerBaseUrl.value,
       apiKey: providerApiKey.value,
@@ -173,13 +175,13 @@ export function useSettingsProviderForm({
 
   return {
     activeEditorId,
-    providerType,
+    vendorPresetToken,
     providerName,
     providerBaseUrl,
     providerApiKey,
     providerProbeModel,
     providerEditorOpen,
-    providerTypeOptions,
+    vendorPresetOptions,
     probeModelSelectPlaceholder,
     providerNamePlaceholder,
     baseUrlPlaceholder,

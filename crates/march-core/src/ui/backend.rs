@@ -16,7 +16,7 @@ use crate::memory::{MemorizeRequest, MemoryManager};
 use crate::paths::{canonicalize_clean, clean_path};
 use crate::provider::{OpenAiCompatibleClient, fallback_task_title};
 use crate::settings::{
-    ProviderType, ServerToolCapability, ServerToolConfig, ServerToolFormat, SettingsStorage,
+    Protocol, ServerToolCapability, ServerToolConfig, ServerToolFormat, SettingsStorage,
 };
 use crate::storage::{
     PersistedTask, PersistedTaskState, TaskCreateOptions, TaskRecord, TaskTitleSource,

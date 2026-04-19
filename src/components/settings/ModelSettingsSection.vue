@@ -30,7 +30,7 @@
                 </span>
               </div>
               <p class="mt-1 text-[11px] uppercase tracking-[0.12em] text-text-dim">
-                {{ model.providerName }} · {{ providerTypeLabel(model.providerType) }}
+                {{ model.providerName }} · {{ vendorDisplayLabel(model.protocol, model.vendorPresetId) }}
               </p>
               <p class="mt-2 text-[12px] text-text-muted">{{ formatCapabilitiesSummary(model.capabilities) }}</p>
             </div>
@@ -228,7 +228,7 @@ const props = defineProps<{
   serverToolDefinitions: ReadonlyArray<{ capability: string; label: string; formats: readonly string[] }>;
   serverToolFormatOptions: (capability: string) => Array<{ value: string; label: string }>;
   isServerToolEnabled: (capability: string) => boolean;
-  providerTypeLabel: (providerTypeValue: string) => string;
+  vendorDisplayLabel: (protocol: string, vendorPresetId: string | null | undefined) => string;
   formatCapabilitiesSummary: (capabilities: ProviderSettingsView['providers'][number]['models'][number]['capabilities']) => string;
 }>();
 
@@ -300,7 +300,8 @@ const allModels = computed(() =>
     provider.models.map((model) => ({
       ...model,
       providerName: provider.name,
-      providerType: provider.providerType,
+      protocol: provider.protocol,
+      vendorPresetId: provider.vendorPresetId,
       providerId: provider.id,
     })),
   ),

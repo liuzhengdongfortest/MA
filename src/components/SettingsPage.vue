@@ -75,7 +75,7 @@
           :server-tool-definitions="serverToolDefinitions"
           :server-tool-format-options="serverToolFormatOptions"
           :is-server-tool-enabled="isServerToolEnabled"
-          :provider-type-label="providerTypeLabel"
+          :vendor-display-label="vendorDisplayLabel"
           :format-capabilities-summary="formatCapabilitiesSummary"
           @save-default-model="submitDefaultModel"
           @start-create-provider-model="startCreateProviderModel"
@@ -110,12 +110,12 @@
           :provider-test-success="providerTestSuccess"
           :show-editor="providerEditorOpen"
           :active-editor-id="activeEditorId"
-          :provider-type="providerType"
+          :vendor-preset-token="vendorPresetToken"
           :provider-name="providerName"
           :provider-base-url="providerBaseUrl"
           :provider-api-key="providerApiKey"
           :provider-probe-model="providerProbeModel"
-          :provider-type-options="providerTypeOptions"
+          :vendor-preset-options="vendorPresetOptions"
           :provider-name-placeholder="providerNamePlaceholder"
           :base-url-placeholder="baseUrlPlaceholder"
           :base-url-preview="baseUrlPreview"
@@ -123,11 +123,11 @@
           :api-key-placeholder="apiKeyPlaceholder"
           :probe-model-placeholder="probeModelPlaceholder"
           :probe-model-select-placeholder="probeModelSelectPlaceholder"
-          :provider-type-label="providerTypeLabel"
+          :vendor-preset-label="vendorPresetLabel"
           @start-create="startCreate"
           @start-edit="startEdit"
           @delete-provider="emit('deleteProvider', $event)"
-          @update:provider-type="providerType = $event"
+          @update:vendor-preset-token="vendorPresetToken = $event"
           @update:provider-name="providerName = $event"
           @update:provider-base-url="providerBaseUrl = $event"
           @update:provider-api-key="providerApiKey = $event"
@@ -197,7 +197,8 @@ import type { ThemeMode } from '@/composables/useAppearanceSettings';
 import { useSettingsAgentForm } from '@/composables/settings/useSettingsAgentForm';
 import { useSettingsModelForm } from '@/composables/settings/useSettingsModelForm';
 import { useSettingsProviderForm } from '@/composables/settings/useSettingsProviderForm';
-import { providerTypeLabel } from '@/composables/settings/settingsShared';
+import { vendorPresetLabel } from '@/composables/settings/settingsShared';
+import { vendorDisplayLabel } from '@/composables/taskModelSelectorShared';
 import type { BackendMemoryDetailView, ProviderSettingsView } from '@/data/mock';
 import AgentSettingsSection from '@/components/settings/AgentSettingsSection.vue';
 import AppearanceSettingsSection from '@/components/settings/AppearanceSettingsSection.vue';
@@ -223,7 +224,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: [];
   updateTheme: [theme: ThemeMode];
-  saveProvider: [input: { id?: number; providerType: string; name: string; baseUrl: string; apiKey: string }];
+  saveProvider: [input: { id?: number; vendorPresetToken: string; name: string; baseUrl: string; apiKey: string }];
   saveProviderModel: [input: {
     id?: number;
     providerId: number;
@@ -240,7 +241,7 @@ const emit = defineEmits<{
       format: string;
     }>;
   }];
-  testProvider: [input: { id?: number; providerType: string; name: string; baseUrl: string; apiKey: string; probeModel?: string }];
+  testProvider: [input: { id?: number; vendorPresetToken: string; name: string; baseUrl: string; apiKey: string; probeModel?: string }];
   deleteProvider: [providerId: number];
   deleteProviderModel: [providerModelId: number];
   createMemory: [];
@@ -259,7 +260,7 @@ const emit = defineEmits<{
   deleteAgent: [name: string];
   restoreMarchPrompt: [];
   saveDefaultModel: [input: { modelConfigId?: number | null }];
-  requestProbeModels: [input: { id?: number; providerType: string; baseUrl: string; apiKey: string; probeModel?: string; forceRefresh?: boolean }];
+  requestProbeModels: [input: { id?: number; vendorPresetToken: string; baseUrl: string; apiKey: string; probeModel?: string; forceRefresh?: boolean }];
 }>();
 
 const activeSection = ref<'appearance' | 'models' | 'providers' | 'agents' | 'memory'>('appearance');
@@ -319,13 +320,13 @@ const probeModelsLoadingRef = computed(() => props.probeModelsLoading);
 // 页面层只保留 section 切换和事件编排，三类编辑状态下沉到独立 composable。
 const {
   activeEditorId,
-  providerType,
+  vendorPresetToken,
   providerName,
   providerBaseUrl,
   providerApiKey,
   providerProbeModel,
   providerEditorOpen,
-  providerTypeOptions,
+  vendorPresetOptions,
   probeModelSelectPlaceholder,
   providerNamePlaceholder,
   baseUrlPlaceholder,
@@ -385,7 +386,7 @@ const {
   settings: settingsRef,
   probeModels: probeModelsRef,
   activeEditorId,
-  providerType,
+  vendorPresetToken,
   applyProviderEditorState,
   requestProbeModelsIfNeeded,
   onSaveProviderModel: (input) => emit('saveProviderModel', input),

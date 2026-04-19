@@ -540,7 +540,8 @@ export type TaskModelSelectorView = {
     modelConfigId: number;
     providerId: number;
     providerName: string;
-    providerType: string;
+    protocol: string;
+    vendorPresetId: string | null;
     displayName: string;
     modelId: string;
   }>;
@@ -582,7 +583,8 @@ export type ProviderSettingsView = {
   providers: Array<{
     id: number;
     name: string;
-    providerType: string;
+    protocol: string;
+    vendorPresetId: string | null;
     baseUrl?: string | null;
     apiKey: string;
     apiKeyHint: string;

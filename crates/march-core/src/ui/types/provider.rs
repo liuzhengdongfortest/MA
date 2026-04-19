@@ -16,7 +16,8 @@ pub struct UiTaskModelItemView {
     pub model_config_id: i64,
     pub provider_id: i64,
     pub provider_name: String,
-    pub provider_type: String,
+    pub protocol: String,
+    pub vendor_preset_id: Option<String>,
     pub display_name: String,
     pub model_id: String,
 }
@@ -26,7 +27,8 @@ pub struct UiTaskModelItemView {
 pub struct UiProviderModelGroupView {
     pub provider_id: Option<i64>,
     pub provider_name: String,
-    pub provider_type: String,
+    pub protocol: String,
+    pub vendor_preset_id: Option<String>,
     pub provider_cache_key: String,
     pub available_models: Vec<String>,
     pub suggested_models: Vec<String>,
@@ -88,7 +90,8 @@ pub struct UiModelCapabilitiesView {
 pub struct UiProviderView {
     pub id: i64,
     pub name: String,
-    pub provider_type: String,
+    pub protocol: String,
+    pub vendor_preset_id: Option<String>,
     pub base_url: Option<String>,
     pub api_key: String,
     pub api_key_hint: String,

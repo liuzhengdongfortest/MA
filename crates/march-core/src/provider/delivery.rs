@@ -542,8 +542,9 @@ pub(super) fn remember_stream_failure(config: &RuntimeProviderConfig) {
 
 pub(super) fn provider_capability_key(config: &RuntimeProviderConfig) -> String {
     format!(
-        "{}|{}|{}",
-        config.provider_type.as_db_value(),
+        "{}|{}|{}|{}",
+        config.protocol.as_db_value(),
+        config.vendor_preset_id.as_deref().unwrap_or("(none)"),
         config.base_url.as_deref().unwrap_or("(default)"),
         config.model,
     )

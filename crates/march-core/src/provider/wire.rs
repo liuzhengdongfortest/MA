@@ -7,7 +7,7 @@ use anyhow::{Context, Result};
 use reqwest::header::HeaderMap;
 use serde_json::{Value, json};
 
-use crate::settings::{ServerToolConfig, ServerToolFormat};
+use crate::settings::{Protocol, ServerToolConfig, ServerToolFormat};
 
 use super::RuntimeProviderConfig;
 use super::messages::{
@@ -81,12 +81,10 @@ pub(super) trait WireAdapter: Send + Sync {
 pub(super) fn adapter_for(
     config: &RuntimeProviderConfig,
 ) -> Box<dyn WireAdapter + Send + Sync + 'static> {
-    if config.provider_type.uses_anthropic_api() {
-        Box::new(AnthropicWire)
-    } else if config.provider_type.uses_gemini_api() {
-        Box::new(GeminiWire)
-    } else {
-        Box::new(OpenAiWire)
+    match config.protocol {
+        Protocol::Anthropic => Box::new(AnthropicWire),
+        Protocol::Gemini => Box::new(GeminiWire),
+        Protocol::OpenAi => Box::new(OpenAiWire),
     }
 }
 
@@ -138,7 +136,7 @@ impl WireAdapter for OpenAiWire {
         insert_optional_json_field(&mut body, "max_tokens", options.max_output_tokens);
 
         let mut headers = json_headers();
-        apply_bearer_auth(&mut headers, &config.api_key)?;
+        apply_bearer_auth(&mut headers, config.auth.api_key_str())?;
 
         Ok(WireRequest {
             url: format!("{}/chat/completions", provider_base_url(config)),

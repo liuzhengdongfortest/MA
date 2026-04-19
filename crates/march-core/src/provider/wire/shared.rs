@@ -250,7 +250,8 @@ pub(super) fn should_use_openai_responses_api(
     config: &RuntimeProviderConfig,
     _server_tools: &[ServerToolConfig],
 ) -> bool {
-    config.provider_type.uses_openai_responses_api()
+    matches!(config.protocol, crate::settings::Protocol::OpenAi)
+        && config.vendor_preset_id.as_deref() == Some("openai")
 }
 
 pub(super) fn serialize_openai_message(message: &RequestMessage) -> Result<Value> {

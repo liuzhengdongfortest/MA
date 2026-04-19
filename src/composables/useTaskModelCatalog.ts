@@ -53,7 +53,8 @@ export function useTaskModelCatalog({
       || item.modelId.toLowerCase().includes(query)
       || item.displayName.toLowerCase().includes(query)
       || item.providerName.toLowerCase().includes(query)
-      || item.providerType.toLowerCase().includes(query));
+      || (item.vendorPresetId ?? '').toLowerCase().includes(query)
+      || item.protocol.toLowerCase().includes(query));
   });
   const supportsVision = computed(() => resolvedModelSupportsVision.value);
 

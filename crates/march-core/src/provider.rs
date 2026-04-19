@@ -1,5 +1,5 @@
 use crate::agent::TurnCancellation;
-use crate::settings::{ProviderType, ServerToolConfig};
+use crate::settings::{AuthMethod, Protocol, ServerToolConfig};
 use anyhow::{Context, Result};
 use reqwest::Client as HttpClient;
 
@@ -25,9 +25,11 @@ pub use title::{fallback_task_title, format_provider_response_for_debug};
 
 #[derive(Debug, Clone)]
 pub struct RuntimeProviderConfig {
-    pub provider_type: ProviderType,
+    pub protocol: Protocol,
+    pub vendor_preset_id: Option<String>,
+    pub auth: AuthMethod,
+    /// 用户手填 override；`None` 时运行时按 preset.default → protocol.fallback 解析
     pub base_url: Option<String>,
-    pub api_key: String,
     pub model: String,
     pub server_tools: Vec<ServerToolConfig>,
     pub temperature: Option<f32>,
@@ -47,9 +49,10 @@ impl RuntimeProviderConfig {
             .context("missing MA_OPENAI_MODEL environment variable")?;
 
         Ok(Self {
-            provider_type: ProviderType::OpenAiCompat,
+            protocol: Protocol::OpenAi,
+            vendor_preset_id: None,
+            auth: AuthMethod::ApiKey { key: api_key },
             base_url: Some(base_url.trim_end_matches('/').to_string()),
-            api_key,
             model,
             server_tools: Vec::new(),
             temperature: None,
@@ -218,8 +221,8 @@ mod tests {
         AgentContext, ChatTurn, ContentBlock, ContextPressure, FileSnapshot, Hint, Injection,
         ModifiedBy, NoteEntry, Role, RuntimeStatus, SessionStatus,
     };
-    use crate::provider::delivery;
-    use crate::settings::ProviderType;
+    use crate::provider::{delivery, transport};
+    use crate::settings::{AuthMethod, Protocol};
     use indexmap::IndexMap;
     use std::path::PathBuf;
     use std::time::SystemTime;
@@ -291,9 +294,10 @@ mod tests {
     #[test]
     fn provider_capability_key_includes_provider_endpoint_and_model() {
         let config = RuntimeProviderConfig {
-            provider_type: ProviderType::OpenAiCompat,
+            protocol: Protocol::OpenAi,
+            vendor_preset_id: None,
+            auth: AuthMethod::None,
             base_url: Some("http://localhost:11434/v1".to_string()),
-            api_key: String::new(),
             model: "qwen2.5-coder:32b".to_string(),
             server_tools: Vec::new(),
             temperature: None,
@@ -305,9 +309,60 @@ mod tests {
 
         assert_eq!(
             delivery::provider_capability_key(&config),
-            "openai_compat|http://localhost:11434/v1|qwen2.5-coder:32b"
+            "openai|(none)|http://localhost:11434/v1|qwen2.5-coder:32b"
         );
     }
+
+    fn sample_config(
+        protocol: Protocol,
+        vendor_preset_id: Option<&str>,
+        base_url: Option<&str>,
+    ) -> RuntimeProviderConfig {
+        RuntimeProviderConfig {
+            protocol,
+            vendor_preset_id: vendor_preset_id.map(str::to_string),
+            auth: AuthMethod::None,
+            base_url: base_url.map(str::to_string),
+            model: "m".to_string(),
+            server_tools: Vec::new(),
+            temperature: None,
+            top_p: None,
+            presence_penalty: None,
+            frequency_penalty: None,
+            max_output_tokens: None,
+        }
+    }
+
+    #[test]
+    fn base_url_resolution_prefers_override_then_preset_then_empty() {
+        // override present
+        let cfg = sample_config(
+            Protocol::OpenAi,
+            Some("deepseek"),
+            Some("https://override.example/v1"),
+        );
+        assert_eq!(
+            transport::provider_base_url(&cfg),
+            "https://override.example/v1"
+        );
+
+        // override empty → preset.default_base_url
+        let cfg = sample_config(Protocol::OpenAi, Some("deepseek"), None);
+        assert_eq!(transport::provider_base_url(&cfg), "https://api.deepseek.com/v1");
+
+        // unknown preset slug degrades to fallback (None for all protocols → empty string)
+        let cfg = sample_config(Protocol::OpenAi, Some("removed_preset"), None);
+        assert_eq!(transport::provider_base_url(&cfg), "");
+
+        // no override, no preset, protocol fallback None → empty string (not panic)
+        let cfg = sample_config(Protocol::Anthropic, None, None);
+        assert_eq!(transport::provider_base_url(&cfg), "");
+    }
+
+    // adapter_for dispatch + should_use_openai_responses_api 的 protocol / preset 分支
+    // 由编译期穷尽 match + 2 行常量比较函数共同保证（见 wire.rs:84 / wire/shared.rs:249）。
+    // 此处不追加动态断言——动态断言需要引入 WireAdapter::name() 或暴露 wire::shared，
+    // 属于方案外 API 扩面，放弃。
 
     #[test]
     fn delivery_path_only_reports_stream_failure_for_fallback_mode() {

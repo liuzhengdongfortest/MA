@@ -69,13 +69,12 @@ impl UiAppBackend {
         request: UiUpsertProviderRequest,
     ) -> Result<UiProviderSettingsView> {
         let settings = SettingsStorage::open()?;
-        let provider_type =
-            ProviderType::from_db_value(&request.provider_type).ok_or_else(|| {
-                anyhow::anyhow!("unsupported provider type {}", request.provider_type)
-            })?;
+        let protocol = Protocol::from_db_value(&request.protocol)
+            .ok_or_else(|| anyhow::anyhow!("unsupported protocol {}", request.protocol))?;
         settings.upsert_provider(
             request.id,
-            provider_type,
+            protocol,
+            request.vendor_preset_id.as_deref(),
             request.name,
             request.api_key,
             request.base_url,

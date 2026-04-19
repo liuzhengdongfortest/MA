@@ -2,7 +2,7 @@ use super::{
     DeliveryPath, MessageContent, ProviderClient, ProviderResponse, RequestMessage, RequestOptions,
 };
 use crate::agent::TurnCancellation;
-use crate::settings::ProviderType;
+use crate::settings::Protocol;
 use anyhow::{Context, Result};
 use serde_json::json;
 
@@ -54,7 +54,7 @@ impl ProviderClient {
         let reply = self.run_probe_request(&probe_model).await?;
         Ok(format!(
             "连接成功，已按 {} 通道完成最小消息往返，测试模型 {} 返回：{}",
-            self.config.provider_type.as_db_value(),
+            self.config.protocol.as_db_value(),
             probe_model,
             reply
         ))
@@ -149,20 +149,26 @@ impl ProviderClient {
             return Ok(configured_model.to_string());
         }
 
-        match self.config.provider_type {
-            ProviderType::OpenAiCompat | ProviderType::Ollama => match self.list_models().await {
-                Ok(models) => {
-                    if let Some(model) = models.into_iter().find(|model| !model.trim().is_empty()) {
-                        return Ok(model);
-                    }
-                    anyhow::bail!("provider 没有返回可用模型，无法完成真实对话测试")
+        // 只有自定义 OpenAI-compat（无 preset）或 ollama preset 支持"空 model + 列模型拿第一个"这条路径；
+        // 其他 provider 必须显式配置 model。
+        let can_list = matches!(self.config.protocol, Protocol::OpenAi)
+            && matches!(
+                self.config.vendor_preset_id.as_deref(),
+                None | Some("ollama")
+            );
+        if !can_list {
+            anyhow::bail!("provider probe model is empty");
+        }
+        match self.list_models().await {
+            Ok(models) => {
+                if let Some(model) = models.into_iter().find(|model| !model.trim().is_empty()) {
+                    return Ok(model);
                 }
-                Err(error) => {
-                    Err(error
-                        .context("failed to determine probe model for provider connection test"))
-                }
-            },
-            _ => anyhow::bail!("provider probe model is empty"),
+                anyhow::bail!("provider 没有返回可用模型，无法完成真实对话测试")
+            }
+            Err(error) => {
+                Err(error.context("failed to determine probe model for provider connection test"))
+            }
         }
     }
 

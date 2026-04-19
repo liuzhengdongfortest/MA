@@ -32,7 +32,7 @@
             <span class="composer-menu-item-model-id">{{ item.modelId }}</span>
           </span>
           <span class="composer-menu-item-provider">
-            {{ isModelActive(item.modelConfigId, item.modelId) ? '✓ ' : '' }}{{ providerTypeLabel(item.providerType) }}
+            {{ isModelActive(item.modelConfigId, item.modelId) ? '✓ ' : '' }}{{ vendorDisplayLabel(item.protocol, item.vendorPresetId) }}
           </span>
         </span>
       </button>
@@ -47,7 +47,8 @@ type FlatModelItem = {
   modelConfigId: number;
   providerId: number;
   providerName: string;
-  providerType: string;
+  protocol: string;
+  vendorPresetId: string | null;
   displayName: string;
   modelId: string;
 };
@@ -58,7 +59,7 @@ defineProps<{
   modelSearchQuery: string;
   modelsLoading: boolean;
   modelsRefreshing: boolean;
-  providerTypeLabel: (providerType: string) => string;
+  vendorDisplayLabel: (protocol: string, vendorPresetId: string | null | undefined) => string;
   isModelActive: (modelConfigId: number, model: string) => boolean;
 }>();
 

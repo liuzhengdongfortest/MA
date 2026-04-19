@@ -3,7 +3,7 @@ use reqwest::Client as HttpClient;
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::settings::{ProviderType, normalize_provider_base_url};
+use crate::settings::{Protocol, lookup_preset};
 
 use super::RuntimeProviderConfig;
 
@@ -14,22 +14,21 @@ pub(super) async fn list_model_descriptors(
     let Some(mut endpoint) = model_list_endpoint(config) else {
         return Ok(Vec::new());
     };
-    if config.provider_type.uses_gemini_api() && !config.api_key.trim().is_empty() {
+    let api_key = config.auth.api_key_str();
+    if matches!(config.protocol, Protocol::Gemini) && !api_key.trim().is_empty() {
         endpoint.push_str("?key=");
-        endpoint.push_str(&config.api_key);
+        endpoint.push_str(api_key);
     }
 
     let mut request = http.get(endpoint);
-    if !config.api_key.trim().is_empty() {
-        request = if config.provider_type.uses_anthropic_api() {
-            request.header("x-api-key", &config.api_key)
-        } else if config.provider_type.uses_gemini_api() {
-            request
-        } else {
-            request.bearer_auth(&config.api_key)
+    if !api_key.trim().is_empty() {
+        request = match config.protocol {
+            Protocol::Anthropic => request.header("x-api-key", api_key),
+            Protocol::Gemini => request,
+            Protocol::OpenAi => request.bearer_auth(api_key),
         };
     }
-    if config.provider_type.uses_anthropic_api() {
+    if matches!(config.protocol, Protocol::Anthropic) {
         request = request.header("anthropic-version", "2023-06-01");
     }
 
@@ -58,22 +57,28 @@ pub(super) async fn list_model_descriptors(
 }
 
 pub(super) fn provider_base_url(config: &RuntimeProviderConfig) -> String {
-    config
-        .base_url
-        .as_deref()
-        .and_then(|base_url| normalize_provider_base_url(config.provider_type, base_url))
-        .unwrap_or_else(|| default_base_url_for_provider(config.provider_type).to_string())
-}
-
-pub(super) fn default_base_url_for_provider(provider_type: ProviderType) -> &'static str {
-    provider_type.default_base_url()
+    if let Some(raw) = config.base_url.as_deref() {
+        let trimmed = raw.trim().trim_end_matches('/');
+        if !trimmed.is_empty() {
+            return trimmed.to_string();
+        }
+    }
+    if let Some(preset_id) = config.vendor_preset_id.as_deref() {
+        if let Some(preset) = lookup_preset(preset_id) {
+            return preset.default_base_url.trim_end_matches('/').to_string();
+        }
+    }
+    if let Some(fallback) = config.protocol.fallback_base_url() {
+        return fallback.trim_end_matches('/').to_string();
+    }
+    // 极端情况：无 override / 未知 preset / 协议无 fallback——返回空串让下游 URL 拼接报错而非 panic
+    String::new()
 }
 
 fn model_list_endpoint(config: &RuntimeProviderConfig) -> Option<String> {
-    if config.provider_type.uses_anthropic_api() {
-        None
-    } else {
-        Some(format!("{}/models", provider_base_url(config)))
+    match config.protocol {
+        Protocol::Anthropic => None,
+        _ => Some(format!("{}/models", provider_base_url(config))),
     }
 }
 
