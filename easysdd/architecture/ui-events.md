@@ -2,7 +2,7 @@
 
 > 本文定义聊天区与右栏联动所依赖的运行时事件模型。它是 [ui-chat.md](ui-chat.md) 中"Turn 内展示策略 / 折叠原子性"的实现规范，不替代 [tools.md](tools.md) 中的工具语义本身。
 >
-> 术语定义（Task / UserMessage / Turn / Message / ToolCall / Delta 等）以及完整的协议改动背景，见 → [聊天运行态改进方案](chat-runtime-改进方案.md)。
+> 核心术语（Task / UserMessage / Turn / Message / ToolCall / Delta 等）在本文「前端数据模型」与「事件列表」两节中就地定义，不再外链独立方案文档。
 
 ---
 

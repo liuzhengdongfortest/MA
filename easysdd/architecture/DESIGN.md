@@ -238,7 +238,7 @@ March 在项目级 `.march/diagnostics/` 下持久化诊断日志，用于问题
 
 设置页也按职责拆分信息结构：外观、模型、供应商、角色各自成区。应用级默认运行不单列为独立入口，而是作为模型实体的一个全局标记，在“模型”页直接设置，避免再引入第二套运行心智模型。
 
-详见 → [UI 设计总览](ui.md)、[应用壳层与布局](ui-shell.md)、[聊天区与运行反馈](ui-chat.md)、[聊天运行事件模型](ui-events.md)、[任务自动命名](ui-task-naming.md)
+详见 → [UI 设计总览](ui.md)、[视觉体系 Design System](design-system.md)、[应用壳层与布局](ui-shell.md)、[聊天区与运行反馈](ui-chat.md)、[聊天运行事件模型](ui-events.md)、[监控文件区材料清单](ui-open-files-tree.md)、[任务自动命名](ui-task-naming.md)
 
 ---
 

@@ -14,6 +14,7 @@ UI 设计拆为“总览 + 子系统文档”，避免把布局、聊天交互�
 - [ui-shell.md](ui-shell.md)：应用壳层、视觉风格、窗口结构、三栏布局、左右侧面板、设置页
 - [ui-chat.md](ui-chat.md)：聊天区、消息流、等待态、工具调用展示、输入框交互
 - [ui-events.md](ui-events.md)：聊天运行事件模型、前后端状态边界、右栏联动草案
+- [ui-open-files-tree.md](ui-open-files-tree.md)：右栏监控文件区的材料清单视图
 - [ui-task-naming.md](ui-task-naming.md)：task 的延迟命名、首轮自动命名和标题来源规则
 
 `ui.md` 只保留总览和文档边界；具体实现细节写入子文档，避免多个地方重复定义同一交互。
@@ -22,7 +23,7 @@ UI 设计拆为“总览 + 子系统文档”，避免把布局、聊天交互�
 
 ## UI 目标
 
-UI 必须服务于 Ma 的核心设计，而不是单独演化出一套“看起来像 AI 工具”的界面风格：
+UI 必须服务于 March 的核心设计，而不是单独演化出一套“看起来像 AI 工具”的界面风格：
 
 - 聊天区负责承载完整用户视图，让用户持续看到完整对话与当前进展
 - 右侧面板负责投影 AI 下一轮真正会收到的上下文，让“上下文管理”变成可见、可操作对象
@@ -38,57 +39,15 @@ UI 必须服务于 Ma 的核心设计，而不是单独演化出一套“看起�
 工具调用摘要                  当轮工具结果
 ```
 
-### Tailwind 配置（`tailwind.config.js`）
+### 样式体系
 
-```js
-export default {
-  content: ['./src/**/*.{vue,ts}'],
-  theme: {
-    extend: {
-      colors: {
-        bg:        'var(--color-bg)',
-        'bg-secondary': 'var(--color-bg-secondary)',
-        'bg-tertiary':  'var(--color-bg-tertiary)',
-        'bg-hover':     'var(--color-bg-hover)',
-        border:         'var(--color-border)',
-        'border-focus': 'var(--color-border-focus)',
-        text:           'var(--color-text)',
-        'text-muted':   'var(--color-text-muted)',
-        'text-dim':     'var(--color-text-dim)',
-        accent:         'var(--color-accent)',
-        'accent-hover': 'var(--color-accent-hover)',
-        'accent-dim':   'var(--color-accent-dim)',
-        warning:        'var(--color-warning)',
-        error:          'var(--color-error)',
-        success:        'var(--color-success)',
-      },
-      fontFamily: {
-        mono: 'var(--font-mono)',
-      },
-      borderRadius: {
-        sm: 'var(--radius-sm)',
-        md: 'var(--radius-md)',
-        lg: 'var(--radius-lg)',
-      },
-    },
-  },
-}
-```
-
-这样在 Vue 组件里直接用 Tailwind 工具类：`bg-bg-secondary`、`text-text-muted`、`border-border` 等，后续改色只动 `vars.css`。
+颜色、间距、圆角、阴影、字号的 token 定义与消费规则，统一以 [design-system.md](design-system.md) 的 `primitive → semantic → component` 三层体系为准。本文不再内联 Tailwind 配置或 CSS 变量样例，避免与 design-system.md 漂移。
 
 ---
 
 ## 三栏布局
 
-```
-┌──────────────┬──────────────────────────┬──────────────────┐
-│   任务列表    │         聊天区            │   上下文面板      │
-│   200px      │         flex-1           │   280px          │
-└──────────────┴──────────────────────────┴──────────────────┘
-```
-
-三栏宽度：左栏固定 200px，右栏固定 280px，中栏自适应填满剩余空间。左栏和右栏可折叠。
+整体采用"左栏任务列表 + 中栏聊天区 + 右栏上下文面板"的桌面密度布局，左右两栏可折叠成窄 rail。具体宽度、拖拽交互、rail 行为以 [ui-shell.md · 三栏布局](ui-shell.md#三栏布局) 为准，本文不再内联具体像素值。
 
 ---
 
@@ -148,6 +107,8 @@ export default {
 ## 右栏：上下文面板
 
 这是 March 的差异化区域，把 AI 内部状态投影成可操作的界面元素。
+
+> 右栏完整分区清单与顺序（`Skills → Open Files → Notes → Memory → Runtime / Context Usage → Hints`，`Debug` 在最底部作为观测区）以 [ui-shell.md · 右栏：上下文面板](ui-shell.md#右栏上下文面板) 为准。本节只挑若干分区展开交互细节。
 
 ### 笔记区
 
@@ -227,11 +188,7 @@ Outside workspace
 
 通过左栏底部固定的设置图标进入，覆盖整个窗口。设置属于应用级能力，不挂在任务标题、聊天区或右侧上下文面板上，避免把全局配置与任务上下文混淆。
 
-MVP 包含：
-
-- **外观**：深色 / 浅色主题切换，立即生效并本地持久化
-- **Provider 配置**：新增/编辑/删除 provider，填写 name、api_key、base_url
-- **默认模型**：选择默认 provider 对应的默认 model
+设置页完整分区（外观 / 模型 / 供应商 / 角色 / 记忆）以 [ui-shell.md · 设置页](ui-shell.md#设置页) 为准。其中 MVP 优先交付：外观、供应商（含连通性测试）、默认模型。
 
 ---
 

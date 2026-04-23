@@ -1,6 +1,6 @@
 # UI 设计：应用壳层与布局
 
-> 本文定义 Ma 的桌面应用壳层、整体视觉风格与三栏布局。聊天区内部交互详见 [ui-chat.md](ui-chat.md)。
+> 本文定义 March 的桌面应用壳层、整体视觉风格与三栏布局。聊天区内部交互详见 [ui-chat.md](ui-chat.md)。
 
 ---
 
@@ -22,90 +22,9 @@ Rust 后端通过 Tauri command / event 与前端通信：
 
 ## 视觉风格
 
-参考 Claude Code 官网风格：低饱和度边框、橙色 accent、桌面应用密度优先。默认主题为深色，但壳层必须支持浅色主题切换；两套主题共用同一组语义化 CSS 变量，而不是在组件里分叉写颜色常量。桌面 UI 文字默认使用无衬线字体，代码、路径、命令等技术内容再使用等宽字体。
+参考 Claude Code 官网风格：低饱和度边框、橙色 accent、桌面应用密度优先。默认主题为深色，但壳层必须支持浅色主题切换。桌面 UI 文字默认使用无衬线字体，代码、路径、命令等技术内容再使用等宽字体。
 
-颜色通过 CSS 变量定义在 `:root`，并允许通过 `data-theme` 覆盖同名变量。Tailwind theme 直接引用这些变量。这样调色时只改 CSS 变量，Tailwind 工具类自动生效，无需改 config。
-
-### CSS 变量（`src/styles/vars.css`）
-
-```css
-:root {
-  /* 背景 */
-  --color-bg:           #0a0a0a;
-  --color-bg-secondary: #111111;
-  --color-bg-tertiary:  #1a1a1a;
-  --color-bg-hover:     #222222;
-
-  /* 边框 */
-  --color-border:       #2a2a2a;
-  --color-border-focus: #444444;
-
-  /* 文字 */
-  --color-text:         #e8e8e8;
-  --color-text-muted:   #888888;
-  --color-text-dim:     #555555;
-
-  /* Accent */
-  --color-accent:       #d4692a;
-  --color-accent-hover: #e07a3a;
-  --color-accent-dim:   rgba(212, 105, 42, 0.15);
-
-  /* 语义色 */
-  --color-warning: #e6a817;
-  --color-error:   #e05252;
-  --color-success: #4caf7d;
-
-  /* 字体 */
-  --font-sans: system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --font-mono: "JetBrains Mono", "Berkeley Mono", "Fira Code", ui-monospace, monospace;
-
-  /* 圆角 */
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 10px;
-
-  /* 滚动条 */
-  --scrollbar-width: 4px;
-}
-```
-
-### Tailwind 配置（`tailwind.config.js`）
-
-```js
-export default {
-  content: ['./src/**/*.{vue,ts}'],
-  theme: {
-    extend: {
-      colors: {
-        bg:        'var(--color-bg)',
-        'bg-secondary': 'var(--color-bg-secondary)',
-        'bg-tertiary':  'var(--color-bg-tertiary)',
-        'bg-hover':     'var(--color-bg-hover)',
-        border:         'var(--color-border)',
-        'border-focus': 'var(--color-border-focus)',
-        text:           'var(--color-text)',
-        'text-muted':   'var(--color-text-muted)',
-        'text-dim':     'var(--color-text-dim)',
-        accent:         'var(--color-accent)',
-        'accent-hover': 'var(--color-accent-hover)',
-        'accent-dim':   'var(--color-accent-dim)',
-        warning:        'var(--color-warning)',
-        error:          'var(--color-error)',
-        success:        'var(--color-success)',
-      },
-      fontFamily: {
-        sans: 'var(--font-sans)',
-        mono: 'var(--font-mono)',
-      },
-      borderRadius: {
-        sm: 'var(--radius-sm)',
-        md: 'var(--radius-md)',
-        lg: 'var(--radius-lg)',
-      },
-    },
-  },
-}
-```
+具体的颜色 / 间距 / 圆角 / 阴影 / 字号 token 以及主题切换机制，以 [design-system.md](design-system.md) 的三层 token 体系为准。本文不再内联 CSS 变量和 Tailwind 配置，避免与 design-system.md 漂移。
 
 ---
 
@@ -150,7 +69,7 @@ export default {
 
 ```text
 ┌──────────────┐
-│  Ma          │
+│  March       │
 │──────────────│
 │▶ 重构认证模块 │
 │  添加支付集成 │
@@ -173,7 +92,7 @@ export default {
 
 ## 右栏：上下文面板
 
-这是 Ma 的差异化区域，把 AI 内部状态投影成可操作的界面元素。
+这是 March 的差异化区域，把 AI 内部状态投影成可操作的界面元素。
 
 - 分区顺序应尽量贴近 AI 本轮真实收到的上下文顺序，而不是按“操作方便”或视觉分组随意摆放；当前已有分区应按 `Skills（injections） → Open Files → Notes → Memory → Runtime / Context Usage → Hints` 排列，`Debug` 属于观测区，固定放在最底部，不参与上下文顺序本身。
 
@@ -193,27 +112,13 @@ plan     1. 读现有结构 2. 拆接口层     [编辑] [×]
 
 ### 监控文件区
 
-```text
-[监控文件]
-  auth.rs            14:32
-  lib.rs             14:28
-  models.rs          11:05
-  prod.toml      🔒  09:11
-                     [+ 打开文件]
-```
+监控文件区的心智模型是”当前工作台上摊开的材料清单”，不是 IDE 式目录树。具体视觉结构（来源分组 `Workspace / Outside workspace`、材料组标题、文件项、顶部摘要、token 右对齐、锁状态图标、文件状态视觉等）以 [ui-open-files-tree.md](ui-open-files-tree.md) 为准。
+
+本层只声明与壳层相关的硬约束：
 
 - 顺序与 AI 实际收到的上下文顺序一致
+- `+ 打开文件` 按钮固定在区域底部
 - 面板头采用图标 + 单行标题，不使用 `CONTEXT` / `Live state` 这类重复双层标题
-- 默认展示文件名，完整路径通过 hover tooltip 或后续详情查看，避免路径噪音占满右栏
-- 条目尽量压成单行紧凑高度，不额外显示时间，避免右栏被稀释
-- 文件名使用等宽字体，保持技术对象的扫描感
-- 时间戳与文件名同列紧凑展示，不另起一行
-- 文件新旧感仅通过文字饱和度表达，不额外占一行展示辅助信息
-- 左侧 close 图标只在 hover 时出现，hover 时高亮并轻微放大；locked 文件不显示 close
-- 右侧始终保留锁位：未锁定显示开锁图标，已锁定显示闭锁图标，保证用户随时可以点击切换锁定状态
-- 不额外显示 `HIGH / MID / LOW` 一类状态标签，避免把“新旧感”误做成按钮语义
-- 右键菜单：关闭文件、锁定/解锁
-- `+ 打开文件` 弹出文件选择器
 - 文件刚被读取、写入或 watcher 检测到变化时，可短暂高亮对应条目，帮助用户把聊天区事件和右栏上下文联系起来
 
 ### 提示区（Hints）
