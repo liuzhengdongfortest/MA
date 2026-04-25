@@ -1,6 +1,6 @@
-# easysdd 维护者说明
+# CodeStable 维护者说明
 
-本文件由 `easysdd-onboarding` 复制到项目的 `easysdd/reference/maintainer-notes.md`。维护 easysdd 技能家族时需要反复查阅、但不适合继续放在根技能正文里的说明。
+本文件由 `cs-onboard` 复制到项目的 `codestable/reference/maintainer-notes.md`。维护 CodeStable 技能家族时需要反复查阅、但不适合放在各子技能正文里的说明。
 
 ---
 
@@ -23,28 +23,28 @@ AI 对话随时可能中断（token 超限、网络断开、用户换设备）�
 
 ### 新增子工作流
 
-新工作流定型后，在根技能第三节"目前包含的子工作流"里加一段索引，并登记新的目录位置。
+新工作流定型后，在 `cs-onboard/reference/system-overview.md` 的"技能分成四部分"和"场景路由"表里加一段索引，并登记新的目录位置。
 
 ### 跨阶段新约束
 
-如果发现某条规则适用于所有阶段（例如所有 spec doc 都必须补某个字段），优先写进共享 reference 或根技能的共同约束，不要只改一个子技能。
+如果发现某条规则适用于所有阶段（例如所有 spec doc 都必须补某个字段），优先写进共享 reference（`shared-conventions.md` 或 `system-overview.md`），不要只改一个子技能。
 
 ### 新模板 / 新产物类型
 
-如果引入新的 spec 产物（例如风险评估表、回滚预案），先在根技能第二节登记路径，再在对应阶段技能里引用。
+如果引入新的 spec 产物（例如风险评估表、回滚预案），先在 `shared-conventions.md` 登记路径，再在对应阶段技能里引用。
 
 ### 共享术语表
 
-如果 easysdd 自己形成了稳定共享术语，应优先沉淀成共享 reference，而不是散落在多个子技能里重复定义。
+如果 CodeStable 自己形成了稳定共享术语，应优先沉淀成共享 reference，而不是散落在多个子技能里重复定义。
 
 ### 跨工作流状态一览
 
-目前查看"项目当前有几个 feature 在进行中、几个 issue 未关闭"仍需要手动查询。未来如要补 `status.py` 或 `easysdd/STATUS.md`，先在根技能登记方向，再实现。
+目前查看"项目当前有几个 feature 在进行中、几个 issue 未关闭"仍需要手动查询。未来如要补 `status.py` 或 `codestable/STATUS.md`，先在 `shared-conventions.md` 登记方向，再实现。
 
 ---
 
 ## 3. 维护规则
 
-- 每次扩展都要同步更新中心索引和相关子技能
-- 不允许只在某个子技能里加东西而不在中心登记
-- 共享说明优先放 `easysdd/reference/`，根技能只保留路由和高层约束
+- 每次扩展都要同步更新 `system-overview.md` 索引和相关子技能
+- 不允许只在某个子技能里加东西而不在 `system-overview.md` 登记
+- 共享说明优先放 `codestable/reference/`，不要散落在各子技能里

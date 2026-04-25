@@ -15,7 +15,7 @@ March 不靠累积旧上下文来维持能力，而是**每一轮都回到当前
 
 一个主题就是一个对话框。用户改需求、转方向、反复来回都在同一个窗口里进行，March 自己管理 AI 侧的信息密度，用户不需要感知上下文。
 
-完整设计见 [easysdd/architecture/DESIGN.md](easysdd/architecture/DESIGN.md)。
+完整设计见 [codestable/architecture/DESIGN.md](codestable/architecture/DESIGN.md)。
 
 ## 技术栈
 
@@ -57,16 +57,16 @@ npm run tauri:build      # 打包桌面应用
 crates/march-core/       Rust 核心：context builder / watcher / agent loop
 src-tauri/               Tauri 壳层 + IPC
 src/                     Vue 前端（App / components / composables / styles）
-easysdd/architecture/    项目级架构权威文档（DESIGN.md 为入口）
-easysdd/features/        单个 feature 的 prd / design / acceptance
+codestable/architecture/    项目级架构权威文档（DESIGN.md 为入口）
+codestable/features/        单个 feature 的 prd / design / acceptance
 scripts/                 构建与检查脚本
 ```
 
 ## 项目规则
 
-- 架构权威文档是 [easysdd/architecture/DESIGN.md](easysdd/architecture/DESIGN.md)，所有模块设计必须能从中追溯
+- 架构权威文档是 [codestable/architecture/DESIGN.md](codestable/architecture/DESIGN.md)，所有模块设计必须能从中追溯
 - 详细的编码约定、UI 约定、数据流规范见 [AGENTS.md](AGENTS.md)
-- 样式走 primitive → semantic → component 三层 token，细则见 [design-system.md](easysdd/architecture/design-system.md)
+- 样式走 primitive → semantic → component 三层 token，细则见 [design-system.md](codestable/architecture/design-system.md)
 
 ## License
 

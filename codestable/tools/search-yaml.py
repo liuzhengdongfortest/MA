@@ -10,20 +10,24 @@ Filter syntax (--filter flag, repeatable, AND logic):
   key~=value    Substring match on a string field, or element-in for list fields
 
 Usage examples:
-  # Search easysdd/learnings (compound docs)
-  python tools/search-yaml.py --dir easysdd/learnings --filter track=pitfall
-  python tools/search-yaml.py --dir easysdd/learnings --filter tags~=prisma --filter severity=high
-  python tools/search-yaml.py --dir easysdd/learnings --filter component~=database --full
+  # Search codestable/compound (learning / trick / decision / explore docs share this dir)
+  python codestable/tools/search-yaml.py --dir codestable/compound --filter doc_type=learning --filter track=pitfall
+  python codestable/tools/search-yaml.py --dir codestable/compound --filter doc_type=trick --filter tags~=prisma
+  python codestable/tools/search-yaml.py --dir codestable/compound --filter doc_type=decision --filter status=active --full
 
   # Full-text search in body + frontmatter values
-  python tools/search-yaml.py --dir easysdd/learnings --query "shadow database"
+  python codestable/tools/search-yaml.py --dir codestable/compound --query "shadow database"
 
   # JSON output for AI agent consumption
-  python tools/search-yaml.py --dir easysdd/learnings --filter track=knowledge --json
+  python codestable/tools/search-yaml.py --dir codestable/compound --filter doc_type=learning --filter track=knowledge --json
+
+  # Sort by a frontmatter date field (works on any ISO-8601 date string, YAML date, or sortable value)
+  python codestable/tools/search-yaml.py --dir codestable/library-docs --sort-by last_reviewed --order asc   # oldest first (stalest)
+  python codestable/tools/search-yaml.py --dir codestable/compound --sort-by date --order desc              # newest first
 
   # Works on any yaml-frontmatter markdown directory
-  python tools/search-yaml.py --dir docs/decisions --filter status=accepted
-  python tools/search-yaml.py --dir content/posts --filter tags~=python --query "asyncio"
+  python codestable/tools/search-yaml.py --dir docs/decisions --filter status=accepted
+  python codestable/tools/search-yaml.py --dir content/posts --filter tags~=python --query "asyncio"
 """
 
 import argparse
@@ -90,7 +94,7 @@ def parse_frontmatter(text: str) -> tuple[dict, str]:
 
 def load_documents(directory: Path) -> list[dict]:
     docs = []
-    for md_file in sorted(directory.glob("*.md")):
+    for md_file in sorted(directory.rglob("*.md")):
         try:
             text = md_file.read_text(encoding="utf-8")
         except OSError as exc:
@@ -98,7 +102,7 @@ def load_documents(directory: Path) -> list[dict]:
             continue
         meta, body = parse_frontmatter(text)
         docs.append({
-            "file": md_file.name,
+            "file": str(md_file.relative_to(directory)),
             "path": str(md_file),
             "meta": meta,
             "body": body,
@@ -151,6 +155,25 @@ class Filter:
 def parse_filter(raw: str) -> Filter:
     """argparse type converter for --filter."""
     return Filter(raw)
+
+
+_MISSING = object()
+
+
+def _sort_key(doc: dict, field: str):
+    """
+    Sort key for --sort-by. Docs missing the field sort to the end regardless
+    of --order. Dates (datetime.date / datetime.datetime) and strings are both
+    normalized to their string form — ISO 8601 date strings sort the same
+    lexicographically as YAML-parsed date objects' isoformat().
+    """
+    val = doc["meta"].get(field, _MISSING)
+    if val is _MISSING or val is None:
+        return (1, "")
+    try:
+        return (0, val.isoformat())  # datetime.date / datetime.datetime
+    except AttributeError:
+        return (0, str(val))
 
 
 def doc_matches(doc: dict, filters: list[Filter], query: str | None) -> bool:
@@ -216,58 +239,70 @@ def print_json(results: list[dict], full: bool) -> None:
 # Entry point
 # ---------------------------------------------------------------------------
 
-def main() -> None:
+def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Generic YAML-frontmatter search across a directory of markdown files.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,
     )
-    parser.add_argument(
-        "--dir", metavar="DIR", required=True,
-        help="Directory of .md files to search.",
-    )
-    parser.add_argument(
-        "--filter", "-f", metavar="EXPR", dest="filters",
-        type=parse_filter, action="append", default=[],
-        help=(
-            "Frontmatter filter expression. Repeatable (AND logic). "
-            "key=value for exact match; key~=value for substring (strings) or element-in (lists)."
-        ),
-    )
-    parser.add_argument(
-        "--query", "-q", metavar="TEXT",
-        help="Full-text search in document body and frontmatter values.",
-    )
-    parser.add_argument(
-        "--full", action="store_true",
-        help="Print full document body instead of just the frontmatter summary.",
-    )
-    parser.add_argument(
-        "--json", dest="as_json", action="store_true",
-        help="Output results as a JSON array.",
-    )
+    parser.add_argument("--dir", metavar="DIR", required=True,
+                        help="Directory of .md files to search.")
+    parser.add_argument("--filter", "-f", metavar="EXPR", dest="filters",
+                        type=parse_filter, action="append", default=[],
+                        help="Frontmatter filter expression. Repeatable (AND logic). "
+                             "key=value for exact match; key~=value for substring (strings) or element-in (lists).")
+    parser.add_argument("--query", "-q", metavar="TEXT",
+                        help="Full-text search in document body and frontmatter values.")
+    parser.add_argument("--full", action="store_true",
+                        help="Print full document body instead of just the frontmatter summary.")
+    parser.add_argument("--json", dest="as_json", action="store_true",
+                        help="Output results as a JSON array.")
+    parser.add_argument("--sort-by", metavar="FIELD", dest="sort_by",
+                        help="Sort results by a frontmatter field (e.g. last_reviewed, date, updated_at). "
+                             "ISO-8601 date strings and YAML-parsed dates both sort correctly. "
+                             "Docs missing the field are pushed to the end.")
+    parser.add_argument("--order", choices=("asc", "desc"), default="desc",
+                        help="Sort order when --sort-by is set. Default: desc (newest first).")
+    return parser
 
-    args = parser.parse_args()
 
-    directory = Path(args.dir)
+def _resolve_directory(dir_arg: str) -> Path:
+    directory = Path(dir_arg)
     if not directory.exists():
         print(f"[error] Directory not found: {directory}", file=sys.stderr)
         sys.exit(1)
     if not directory.is_dir():
         print(f"[error] Not a directory: {directory}", file=sys.stderr)
         sys.exit(1)
+    return directory
+
+
+def _sort_results(results: list[dict], sort_by: str, order: str) -> list[dict]:
+    def has_field(d: dict) -> bool:
+        return sort_by in d["meta"] and d["meta"][sort_by] is not None
+
+    present = [d for d in results if has_field(d)]
+    missing = [d for d in results if not has_field(d)]
+    present.sort(key=lambda d: _sort_key(d, sort_by), reverse=(order == "desc"))
+    return present + missing
+
+
+def main() -> None:
+    args = _build_parser().parse_args()
+    directory = _resolve_directory(args.dir)
 
     docs = load_documents(directory)
-
     if not docs:
         print(f"No .md files found in {directory}")
         return
 
     results = [d for d in docs if doc_matches(d, args.filters, args.query)]
-
     if not results:
         print("No matching documents found.")
         return
+
+    if args.sort_by:
+        results = _sort_results(results, args.sort_by, args.order)
 
     if args.as_json:
         print_json(results, full=args.full)

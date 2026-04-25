@@ -2,14 +2,14 @@
 
 ## 架构中心
 
-**`easysdd/architecture/DESIGN.md` 是整个项目的架构权威文档。**
+**`codestable/architecture/DESIGN.md` 是整个项目的架构权威文档。**
 
-- 所有架构决策、模块划分、数据结构设计，必须能从 `easysdd/architecture/DESIGN.md` 的核心理念中追溯出来
-- 子系统设计（file watcher、context builder、TUI 等）是 `easysdd/architecture/DESIGN.md` 思路的延伸，不是独立存在的
-- 新增功能或改动方向前，先对照 `easysdd/architecture/DESIGN.md`，确认与核心设计一致；若有冲突，先更新 `easysdd/architecture/DESIGN.md`，再动代码
-- 子系统若有独立架构文档，放在 `easysdd/architecture/` 目录下，并在 `easysdd/architecture/DESIGN.md` 中引用
-- 不要在代码注释或其他文档里另起炉灶地描述架构——架构讨论的落点是 `easysdd/architecture/`
-- 注意区分：`easysdd/architecture/*.md` 是**项目级架构权威**（长期存在，跨 feature 共享）；`easysdd/features/{name}/design.md` 是**单个 feature 的方案 doc**（由 easysdd-feature 工作流产出，和同目录下的 `prd.md` / `acceptance.md` 聚合在一个 feature 目录，生命周期跟随这个 feature）。两者不是同一类文档，不要混
+- 所有架构决策、模块划分、数据结构设计，必须能从 `codestable/architecture/DESIGN.md` 的核心理念中追溯出来
+- 子系统设计（file watcher、context builder、TUI 等）是 `codestable/architecture/DESIGN.md` 思路的延伸，不是独立存在的
+- 新增功能或改动方向前，先对照 `codestable/architecture/DESIGN.md`，确认与核心设计一致；若有冲突，先更新 `codestable/architecture/DESIGN.md`，再动代码
+- 子系统若有独立架构文档，放在 `codestable/architecture/` 目录下，并在 `codestable/architecture/DESIGN.md` 中引用
+- 不要在代码注释或其他文档里另起炉灶地描述架构——架构讨论的落点是 `codestable/architecture/`
+- 注意区分：`codestable/architecture/*.md` 是**项目级架构权威**（长期存在，跨 feature 共享）；`codestable/features/{name}/design.md` 是**单个 feature 的方案 doc**（由 cs-feature 工作流产出，和同目录下的 `prd.md` / `acceptance.md` 聚合在一个 feature 目录，生命周期跟随这个 feature）。两者不是同一类文档，不要混
 - 代码实现应保持较丰富的注释，优先解释设计意图、关键流程和不直观的实现细节。
 
 ## UI 约定
@@ -28,7 +28,7 @@
 
 ### 视觉 Token 三层体系
 
-样式走 **primitive → semantic → component** 三层 token，详见 [easysdd/architecture/design-system.md](easysdd/architecture/design-system.md)。写样式前先对照此文档，硬性规则：
+样式走 **primitive → semantic → component** 三层 token，详见 [codestable/architecture/design-system.md](codestable/architecture/design-system.md)。写样式前先对照此文档，硬性规则：
 
 1. 组件 / utility class 里**不准写** hex、rgb、rgba、`#xxx` 颜色字面量，也不准裸写除 `0` 以外的 px 间距
 2. 消费端（Vue 组件、Tailwind class、`@utility`）只能引用 **semantic** 或 **component** 层 token，不能直接用 primitive（`--color-gray-*`、`--color-error` 这类原子色）
